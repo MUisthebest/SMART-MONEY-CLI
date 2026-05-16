@@ -1,0 +1,4 @@
+{
+  "name": "cli-anything-smartmoney",
+  "entry": "bin/cli-anything-smartmoney.cmd"
+}
