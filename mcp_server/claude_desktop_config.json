@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "smartmoney": {
+      "command": "python",
+      "args": [
+        "D:/SMART-MONEY-CLI/mcp_server/server.py"
+      ]
+    }
+  }
+}
