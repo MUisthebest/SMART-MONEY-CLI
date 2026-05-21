@@ -1,4 +1,6 @@
 {
   "name": "cli-anything-smartmoney",
-  "entry": "bin/cli-anything-smartmoney.cmd"
+  "description": "A CLI tool for Smart Money API interactions.",
+  "entry": "bin/cli-anything-smartmoney.cmd",
+  "version": "1.0.0"
 }

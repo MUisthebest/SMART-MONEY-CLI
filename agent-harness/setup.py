@@ -6,11 +6,12 @@ setup(
     packages=find_packages(),
     install_requires=[
         "click",
-        "requests"
+        "requests",
+        "python-dotenv"
     ],
     entry_points={
         "console_scripts": [
-            "cli-anything-smartmoney=cli_anything_smartmoney.cli:cli"
+            "cli-anything-smartmoney=cli_anything_smartmoney.cli:main"
         ]
     }
 )

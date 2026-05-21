@@ -1,2 +1,2 @@
 [console_scripts]
-cli-anything-smartmoney = cli_anything_smartmoney.cli:cli
+cli-anything-smartmoney = cli_anything_smartmoney.cli:main
