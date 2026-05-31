@@ -1,9 +1,10 @@
 {
   "mcpServers": {
     "smartmoney": {
-      "command": "C:/Users/ASUS/Documents/GitHub/SMART-MONEY-CLI/.venv/Scripts/python.exe",
+      "command": "C:\\Users\\ASUS\\AppData\\Local\\Programs\\Python\\Python310\\python.exe",
       "args": [
-        "C:/Users/ASUS/Documents/GitHub/SMART-MONEY-CLI/mcp_server/server.py"
+        "-m",
+        "mcp_server.server"
       ]
     }
   }

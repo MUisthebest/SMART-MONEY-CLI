@@ -11,6 +11,7 @@ from .storage.token_storage import (
     load_token,
     clear_token,
 )
+from .validators import ProjectValidator
 
 if sys.platform == "win32":
     try:
@@ -368,17 +369,59 @@ def main():
     elif args.command == "project":
 
         if args.project_command == "create":
-            pretty(
-                api.create_project(
-                    name=args.name,
-                    target_amount=args.target_amount,
-                    deadline=args.deadline,
-                    type=args.type,
-                    description=args.description,
-                    priority=args.priority,
-                    currency=args.currency,
-                )
+            # Get user data for validation
+            user_me = api.me()
+            user_projects = api.list_projects() if user_me.get("success") else None
+            user_income = user_me.get("data", {}).get("userIncome") if user_me.get("success") else None
+            
+            # Validate input
+            is_valid, error_msg = ProjectValidator.validate_create_project(
+                name=args.name,
+                target_amount=args.target_amount,
+                deadline_str=args.deadline,
+                priority=args.priority.upper(),
+                description=args.description,
+                currency=args.currency,
+                active_projects=user_projects.get("data", []) if user_projects and user_projects.get("success") else [],
+                user_income=user_income,
             )
+            
+            if not is_valid:
+                ProjectValidator.print_validation_error(error_msg)
+                suggestions = ProjectValidator.suggest_fix({"error": error_msg})
+                if suggestions:
+                    print(f"\n💡 Suggestions:\n{suggestions}", file=sys.stderr)
+                sys.exit(1)
+            
+            # All validations passed, call API
+            result = api.create_project(
+                name=args.name,
+                target_amount=args.target_amount,
+                deadline=args.deadline,
+                type=args.type,
+                description=args.description,
+                priority=args.priority,
+                currency=args.currency,
+            )
+            
+            # Parse backend errors if any
+            if not result.get("success"):
+                error_code = result.get("errorCode", "UNKNOWN")
+                error_message = result.get("message", "Unknown error")
+                
+                # Map backend error codes to helpful messages
+                error_explanations = {
+                    "PROJECT_PERMISSION_DENIED": "❌ Permission denied. Invalid actor ID.",
+                    "PROJECT_USER_INCOME_REQUIRED": "❌ Income not set. Run: smartmoney income set --net-income <amount> --usable-income <amount>",
+                    "PROJECT_MAX_ACTIVE_REACHED": "❌ Maximum 3 active projects reached. Complete or pause one first.",
+                    "PROJECT_ACTIVE_PRIORITY_CONFLICT": f"❌ Priority conflict. {error_message}",
+                    "PROJECT_INVALID_DEADLINE": f"❌ Invalid deadline. {error_message}",
+                }
+                
+                print(error_explanations.get(error_code, f"❌ Error: {error_message}"), file=sys.stderr)
+                sys.exit(1)
+            
+            pretty(result)
 
         elif args.project_command == "list":
             pretty(api.list_projects())
