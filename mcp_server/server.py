@@ -1,95 +1,92 @@
 """
-SmartMoney MCP Server — subprocess-based, async, full CLI mapping.
+SmartMoney MCP Server — agent-harness direct calls, async, full CLI mapping.
 
 Architecture:
-  Claude → FastMCP → ThreadPoolExecutor → subprocess (CLI) → Backend API
+  Claude → FastMCP → ThreadPoolExecutor → agent-harness (SmartMoneyAPI + validators) → Backend API
 
-Performance improvements over naive subprocess approach:
-  - asyncio.gather() for concurrent calls (e.g. check_project_constraints)
-  - ThreadPoolExecutor(max_workers=8) keeps event loop unblocked
-  - Explicit timeout prevents indefinite hangs
+The MCP server imports the agent-harness modules directly and replicates the
+same logic the CLI commands perform: API calls + client-side validation.
+No subprocess is spawned.
 """
 
 import asyncio
-import json
 import sys
 import os
-import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from functools import partial
+
 from mcp.server.fastmcp import FastMCP
+import requests
 
-# ─── Config ────────────────────────────────────────────────────────────────────
+# ─── Paths ─────────────────────────────────────────────────────────────────────
 
-_PROJECT_ROOT = Path(r"C:\Users\ASUS\Documents\GitHub\SMART-MONEY-CLI")
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _AGENT_HARNESS = _PROJECT_ROOT / "agent-harness"
 
 if str(_AGENT_HARNESS) not in sys.path:
     sys.path.insert(0, str(_AGENT_HARNESS))
 
+# ─── Agent-harness imports ─────────────────────────────────────────────────────
+
+from cli_anything_smartmoney.api_client import SmartMoneyAPI
+from cli_anything_smartmoney.storage.token_storage import save_token, load_token, clear_token
+from cli_anything_smartmoney.config import BASE_URL
 from cli_anything_smartmoney.validators import ProjectValidator
 
-CLI_TIMEOUT = 30  # seconds
-_executor = ThreadPoolExecutor(max_workers=8)
+# ─── Requests timeout patch ────────────────────────────────────────────────────
+# api_client.py passes no timeout; patch at Session level so every outgoing
+# HTTP call gets a hard ceiling.
 
+HTTP_TIMEOUT = 15
+_orig_session_request = requests.Session.request
+
+
+def _patched_request(self, method, url, **kwargs):
+    kwargs.setdefault("timeout", HTTP_TIMEOUT)
+    return _orig_session_request(self, method, url, **kwargs)
+
+
+requests.Session.request = _patched_request
+
+# ─── Core helpers ──────────────────────────────────────────────────────────────
+
+_executor = ThreadPoolExecutor(max_workers=8)
 mcp = FastMCP("smartmoney")
 
-# ─── Core runner ───────────────────────────────────────────────────────────────
 
-def _run_cli_sync(args: list) -> dict:
-    """Run CLI synchronously inside a thread-pool worker."""
-    cmd = [sys.executable, "-m", "cli_anything_smartmoney.cli"] + args
-    env = os.environ.copy()
-    env["PYTHONPATH"] = str(_AGENT_HARNESS) + os.pathsep + env.get("PYTHONPATH", "")
-    env["PYTHONIOENCODING"] = "utf-8"
+def _api() -> SmartMoneyAPI:
+    """Return a SmartMoneyAPI instance pre-loaded with the saved token."""
+    client = SmartMoneyAPI(BASE_URL)
+    token = load_token()
+    if token:
+        client.set_token(token)
+    return client
 
+
+def _safe(fn) -> dict:
+    """Call fn(), turn network / runtime exceptions into uniform error dicts."""
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            cwd=str(_PROJECT_ROOT),
-            env=env,
-            timeout=CLI_TIMEOUT,
-        )
-
-        stdout = proc.stdout.strip()
-        stderr = proc.stderr.strip()
-
-        if stderr:
-            print(f"[cli stderr] {stderr}", file=sys.stderr, flush=True)
-
-        if not stdout:
-            return {
-                "success": False,
-                "error": stderr or "CLI returned no output",
-                "returncode": proc.returncode,
-            }
-
-        try:
-            return json.loads(stdout)
-        except json.JSONDecodeError:
-            return {
-                "success": False,
-                "error": "CLI output was not valid JSON",
-                "raw_stdout": stdout,
-                "stderr": stderr,
-                "returncode": proc.returncode,
-            }
-
-    except subprocess.TimeoutExpired:
-        return {"success": False, "error": f"CLI timed out after {CLI_TIMEOUT}s"}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+        return fn()
+    except requests.exceptions.ConnectionError:
+        return {
+            "success": False,
+            "error": (
+                f"Cannot connect to SmartMoney backend at {BASE_URL}. "
+                "Make sure the Spring Boot server is running."
+            ),
+        }
+    except requests.exceptions.Timeout:
+        return {"success": False, "error": f"Backend request timed out after {HTTP_TIMEOUT}s."}
+    except requests.exceptions.RequestException as exc:
+        return {"success": False, "error": f"HTTP error: {exc}"}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
 
 
-async def _cli(args: list) -> dict:
-    """Async wrapper — offloads subprocess to thread pool, keeps event loop free."""
+async def _run(fn) -> dict:
+    """Offload a sync call to the thread pool so the async event loop stays free."""
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(_executor, partial(_run_cli_sync, args))
+    return await loop.run_in_executor(_executor, lambda: _safe(fn))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -99,58 +96,65 @@ async def _cli(args: list) -> dict:
 @mcp.tool()
 async def login(email: str, password: str) -> dict:
     """Login to SmartMoney and save the access token locally."""
-    return await _cli(["login", "--email", email, "--password", password])
+    def _do():
+        api = SmartMoneyAPI(BASE_URL)
+        data = api.login(email, password)
+        if data.get("success"):
+            save_token(data["data"]["accessToken"])
+        return data
+    return await _run(_do)
 
 
 @mcp.tool()
 async def logout() -> dict:
     """Logout from SmartMoney and clear the saved token."""
-    return await _cli(["logout"])
+    def _do():
+        data = _api().logout()
+        clear_token()
+        return data
+    return await _run(_do)
 
 
 @mcp.tool()
 async def register(fullname: str, email: str, password: str) -> dict:
     """Register a new SmartMoney account."""
-    return await _cli([
-        "register",
-        "--fullname", fullname,
-        "--email", email,
-        "--password", password,
-    ])
+    return await _run(lambda: SmartMoneyAPI(BASE_URL).register(fullname, email, password))
 
 
 @mcp.tool()
 async def verify_email(email: str, otp: str) -> dict:
     """Verify email address using the OTP sent to the inbox."""
-    return await _cli(["verify-email", "--email", email, "--otp", otp])
+    return await _run(lambda: SmartMoneyAPI(BASE_URL).verify_email(email, otp))
 
 
 @mcp.tool()
 async def forgot_password(email: str) -> dict:
     """Request a password-reset OTP for the given email."""
-    return await _cli(["forgot", "--email", email])
+    return await _run(lambda: SmartMoneyAPI(BASE_URL).forgot_password(email))
 
 
 @mcp.tool()
 async def verify_otp(email: str, otp: str) -> dict:
     """Verify the password-reset OTP."""
-    return await _cli(["verify-otp", "--email", email, "--otp", otp])
+    return await _run(lambda: SmartMoneyAPI(BASE_URL).verify_otp(email, otp))
 
 
 @mcp.tool()
 async def reset_password(new_password: str, reset_token: str) -> dict:
     """Reset the account password using the token received by email."""
-    return await _cli([
-        "reset-password",
-        "--new-password", new_password,
-        "--reset-token", reset_token,
-    ])
+    return await _run(lambda: SmartMoneyAPI(BASE_URL).reset_password(new_password, reset_token))
 
 
 @mcp.tool()
 async def google_login(id_token: str) -> dict:
     """Login with a Google ID token and save the access token locally."""
-    return await _cli(["google-login", "--id-token", id_token])
+    def _do():
+        api = SmartMoneyAPI(BASE_URL)
+        data = api.google_login(id_token)
+        if data.get("success"):
+            save_token(data["data"]["accessToken"])
+        return data
+    return await _run(_do)
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -160,7 +164,7 @@ async def google_login(id_token: str) -> dict:
 @mcp.tool()
 async def get_profile() -> dict:
     """Get the current user's profile information."""
-    return await _cli(["profile"])
+    return await _run(lambda: _api().me())
 
 
 @mcp.tool()
@@ -169,12 +173,7 @@ async def update_profile(fullname: str = None, phone: str = None) -> dict:
     Update the current user's profile.
     All fields are optional — only provided fields will be updated.
     """
-    args = ["update-profile"]
-    if fullname is not None:
-        args += ["--fullname", fullname]
-    if phone is not None:
-        args += ["--phone", phone]
-    return await _cli(args)
+    return await _run(lambda: _api().update_profile(fullname=fullname, phone=phone))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -184,19 +183,19 @@ async def update_profile(fullname: str = None, phone: str = None) -> dict:
 @mcp.tool()
 async def enable_notification() -> dict:
     """Enable push/email notifications for the current user."""
-    return await _cli(["notification", "enable"])
+    return await _run(lambda: _api().enable_notification())
 
 
 @mcp.tool()
 async def disable_notification() -> dict:
     """Disable push/email notifications for the current user."""
-    return await _cli(["notification", "disable"])
+    return await _run(lambda: _api().disable_notification())
 
 
 @mcp.tool()
 async def notification_status() -> dict:
     """Get the current notification settings for the user."""
-    return await _cli(["notification", "status"])
+    return await _run(lambda: _api().notification_status())
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -216,13 +215,12 @@ async def create_transaction(
     category: OTHER, CLOTHING, UTILITIES, TRANSPORTATION, FOOD,
               ENTERTAINMENT, HEALTH, SHOPPING, EDUCATION.
     """
-    return await _cli([
-        "transaction", "add",
-        "--amount", str(amount),
-        "--category", category,
-        "--type", transaction_type,
-        "--description", description,
-    ])
+    return await _run(lambda: _api().create_transaction(
+        amount=amount,
+        category=category,
+        transaction_type=transaction_type,
+        description=description,
+    ))
 
 
 @mcp.tool()
@@ -238,18 +236,18 @@ async def list_transactions(
               ENTERTAINMENT, HEALTH, SHOPPING, EDUCATION.
     transaction_type: INCOME or EXPENSE.
     """
-    args = ["transaction", "list", "--page", str(page), "--size", str(size)]
-    if category:
-        args += ["--category", category]
-    if transaction_type:
-        args += ["--type", transaction_type]
-    return await _cli(args)
+    return await _run(lambda: _api().list_transactions(
+        page=page,
+        size=size,
+        category=category,
+        transaction_type=transaction_type,
+    ))
 
 
 @mcp.tool()
 async def get_transaction(transaction_id: str) -> dict:
     """Get details of a specific transaction by ID."""
-    return await _cli(["transaction", "detail", "--id", transaction_id])
+    return await _run(lambda: _api().get_transaction(transaction_id))
 
 
 @mcp.tool()
@@ -266,22 +264,19 @@ async def update_transaction(
     category: OTHER, CLOTHING, UTILITIES, TRANSPORTATION, FOOD,
               ENTERTAINMENT, HEALTH, SHOPPING, EDUCATION.
     """
-    args = ["transaction", "update", "--id", transaction_id]
-    if amount is not None:
-        args += ["--amount", str(amount)]
-    if category is not None:
-        args += ["--category", category]
-    if transaction_type is not None:
-        args += ["--type", transaction_type]
-    if description is not None:
-        args += ["--description", description]
-    return await _cli(args)
+    return await _run(lambda: _api().update_transaction(
+        transaction_id=transaction_id,
+        amount=amount,
+        category=category,
+        transaction_type=transaction_type,
+        description=description,
+    ))
 
 
 @mcp.tool()
 async def delete_transaction(transaction_id: str) -> dict:
     """Delete a transaction by ID."""
-    return await _cli(["transaction", "delete", "--id", transaction_id])
+    return await _run(lambda: _api().delete_transaction(transaction_id))
 
 
 @mcp.tool()
@@ -290,10 +285,7 @@ async def transaction_analytics(year: int, month: int = None) -> dict:
     Get transaction analytics for a given year, and optionally a specific month.
     month: 1-12 (optional). If omitted, returns yearly analytics.
     """
-    args = ["transaction", "analytics", "--year", str(year)]
-    if month is not None:
-        args += ["--month", str(month)]
-    return await _cli(args)
+    return await _run(lambda: _api().analytics(year=year, month=month))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -315,10 +307,10 @@ async def check_project_constraints(
     deadline: YYYY-MM-DD format.
     priority: LOW, MEDIUM, or HIGH.
     """
-    # Fetch profile and project list concurrently
+    # Mirror cli.py: fetch profile + project list concurrently for validation context
     user_data, projects_data = await asyncio.gather(
-        _cli(["profile"]),
-        _cli(["project", "list"]),
+        _run(lambda: _api().me()),
+        _run(lambda: _api().list_projects()),
     )
 
     active_projects = []
@@ -375,30 +367,81 @@ async def create_project(
 
     It is recommended to call check_project_constraints first to validate inputs.
     """
-    args = [
-        "project", "create",
-        "--name", name,
-        "--target-amount", str(target_amount),
-        "--deadline", deadline,
-        "--type", project_type,
-        "--priority", priority,
-        "--currency", currency,
-    ]
-    if description is not None:
-        args += ["--description", description]
-    return await _cli(args)
+    def _do():
+        api = _api()
+
+        # Mirror cli.py: fetch user context then validate before calling API
+        user_me = api.me()
+        user_projects = api.list_projects() if user_me.get("success") else None
+        user_income = (
+            user_me.get("data", {}).get("userIncome") if user_me.get("success") else None
+        )
+        active_projects = (
+            user_projects.get("data", [])
+            if user_projects and user_projects.get("success")
+            else []
+        )
+
+        is_valid, error_msg = ProjectValidator.validate_create_project(
+            name=name,
+            target_amount=target_amount,
+            deadline_str=deadline,
+            priority=priority.upper(),
+            description=description,
+            currency=currency,
+            active_projects=active_projects,
+            user_income=user_income,
+        )
+
+        if not is_valid:
+            return {
+                "success": False,
+                "error": error_msg,
+                "suggestions": ProjectValidator.suggest_fix({"error": error_msg}),
+            }
+
+        result = api.create_project(
+            name=name,
+            target_amount=target_amount,
+            deadline=deadline,
+            type=project_type,
+            description=description,
+            priority=priority,
+            currency=currency,
+        )
+
+        # Mirror cli.py: map backend error codes to friendly messages
+        if not result.get("success"):
+            error_code = result.get("errorCode", "UNKNOWN")
+            error_message = result.get("message", "Unknown error")
+            friendly = {
+                "PROJECT_PERMISSION_DENIED": "Permission denied. Invalid actor ID.",
+                "PROJECT_USER_INCOME_REQUIRED": (
+                    "Income not set. Please set net-income and usable-income first."
+                ),
+                "PROJECT_MAX_ACTIVE_REACHED": (
+                    "Maximum 3 active projects reached. Complete or pause one first."
+                ),
+                "PROJECT_ACTIVE_PRIORITY_CONFLICT": f"Priority conflict. {error_message}",
+                "PROJECT_INVALID_DEADLINE": f"Invalid deadline. {error_message}",
+            }
+            result["error"] = friendly.get(error_code, error_message)
+
+        return result
+
+    return await _run(_do)
 
 
 @mcp.tool()
 async def list_projects() -> dict:
     """List all projects for the current user."""
-    return await _cli(["project", "list"])
+    return await _run(lambda: _api().list_projects())
 
 
 @mcp.tool()
 async def get_project(project_id: str) -> dict:
     """Get detailed information about a specific project by ID."""
-    return await _cli(["project", "detail", "--id", project_id])
+    return await _run(lambda: _api().get_project_detail(project_id))
 
 
 @mcp.tool()
@@ -415,24 +458,20 @@ async def update_project(
     deadline: YYYY-MM-DD format.
     priority: LOW, MEDIUM, or HIGH.
     """
-    args = ["project", "update", "--id", project_id]
-    if name is not None:
-        args += ["--name", name]
-    if description is not None:
-        args += ["--description", description]
-    if target_amount is not None:
-        args += ["--target-amount", str(target_amount)]
-    if deadline is not None:
-        args += ["--deadline", deadline]
-    if priority is not None:
-        args += ["--priority", priority]
-    return await _cli(args)
+    return await _run(lambda: _api().update_project(
+        project_id=project_id,
+        name=name,
+        description=description,
+        target_amount=target_amount,
+        deadline=deadline,
+        priority=priority,
+    ))
 
 
 @mcp.tool()
 async def delete_project(project_id: str) -> dict:
     """Delete a project by ID."""
-    return await _cli(["project", "delete", "--id", project_id])
+    return await _run(lambda: _api().delete_project(project_id))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -446,32 +485,23 @@ async def add_project_contribution(
     note: str = None,
 ) -> dict:
     """Add a monetary contribution to a project."""
-    args = [
-        "project", "contribution", "add",
-        "--project-id", project_id,
-        "--amount", str(amount),
-    ]
-    if note is not None:
-        args += ["--note", note]
-    return await _cli(args)
+    return await _run(lambda: _api().add_project_contribution(
+        project_id=project_id,
+        amount=amount,
+        note=note,
+    ))
 
 
 @mcp.tool()
 async def list_project_contributions(project_id: str) -> dict:
     """List all contributions for a specific project."""
-    return await _cli([
-        "project", "contribution", "list",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().list_project_contributions(project_id))
 
 
 @mcp.tool()
 async def get_project_contribution_summary(project_id: str) -> dict:
     """Get a summary of contributions (total saved, progress %) for a project."""
-    return await _cli([
-        "project", "contribution", "summary",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().get_project_contribution_summary(project_id))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -481,30 +511,25 @@ async def get_project_contribution_summary(project_id: str) -> dict:
 @mcp.tool()
 async def invite_project_member(project_id: str, email: str) -> dict:
     """Invite a user (by email) to collaborate on a project."""
-    return await _cli([
-        "project", "member", "invite",
-        "--project-id", project_id,
-        "--email", email,
-    ])
+    return await _run(lambda: _api().invite_project_member(
+        project_id=project_id,
+        email=email,
+    ))
 
 
 @mcp.tool()
 async def accept_project_invite(project_id: str) -> dict:
     """Accept an invitation to join a project."""
-    return await _cli([
-        "project", "member", "accept",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().accept_project_invite(project_id))
 
 
 @mcp.tool()
 async def remove_project_member(project_id: str, user_id: str) -> dict:
     """Remove a member from a project by their user ID."""
-    return await _cli([
-        "project", "member", "remove",
-        "--project-id", project_id,
-        "--user-id", user_id,
-    ])
+    return await _run(lambda: _api().remove_project_member(
+        project_id=project_id,
+        user_id=user_id,
+    ))
 
 
 # ════════════════════════════════════════════════════════════════════════════════
@@ -521,21 +546,17 @@ async def create_project_tracking(
     Create a tracking record for a project.
     current_month: integer representing the month number in the project timeline.
     """
-    return await _cli([
-        "project", "tracking", "create",
-        "--project-id", project_id,
-        "--money-saved", str(money_saved),
-        "--current-month", str(current_month),
-    ])
+    return await _run(lambda: _api().create_project_tracking(
+        project_id=project_id,
+        money_saved=money_saved,
+        current_month=current_month,
+    ))
 
 
 @mcp.tool()
 async def get_project_tracking(project_id: str) -> dict:
     """Get the current tracking record for a project."""
-    return await _cli([
-        "project", "tracking", "get",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().get_project_tracking(project_id))
 
 
 @mcp.tool()
@@ -548,30 +569,23 @@ async def update_project_tracking(
     Update the tracking record for a project.
     All fields except project_id are optional.
     """
-    args = ["project", "tracking", "update", "--project-id", project_id]
-    if money_saved is not None:
-        args += ["--money-saved", str(money_saved)]
-    if current_month is not None:
-        args += ["--current-month", str(current_month)]
-    return await _cli(args)
+    return await _run(lambda: _api().update_project_tracking(
+        project_id=project_id,
+        money_saved=money_saved,
+        current_month=current_month,
+    ))
 
 
 @mcp.tool()
 async def delete_project_tracking(project_id: str) -> dict:
     """Delete the tracking record for a project."""
-    return await _cli([
-        "project", "tracking", "delete",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().delete_project_tracking(project_id))
 
 
 @mcp.tool()
 async def get_project_history(project_id: str) -> dict:
     """Get the full tracking history for a project."""
-    return await _cli([
-        "project", "tracking", "history",
-        "--project-id", project_id,
-    ])
+    return await _run(lambda: _api().get_project_history(project_id))
 
 
 if __name__ == "__main__":
