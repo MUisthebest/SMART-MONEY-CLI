@@ -19,7 +19,7 @@ try {
 # ============= STEP 2: Install MCP =============
 Write-Host ""
 Write-Host "[2/6] Installing MCP packages..." -ForegroundColor Yellow
-pip install mcp fastmcp python-dotenv 2>&1 | Select-Object -Last 5
+pip install "mcp[cli]" python-dotenv 2>&1 | Select-Object -Last 5
 Write-Host "✓ MCP packages installed" -ForegroundColor Green
 
 # ============= STEP 3: Install CLI Tool =============
@@ -50,33 +50,44 @@ if (-not (Test-Path $claudeConfigDir)) {
     Write-Host "✓ Created Claude config directory" -ForegroundColor Green
 }
 
-$currentPath = Get-Location
-$smartmoneyConfigPath = Join-Path $currentPath "mcp_server\claude_desktop_config.json"
+# Auto-detect project root (the directory where this script lives)
+$currentPath = (Get-Location).Path
 
-if (Test-Path $smartmoneyConfigPath) {
-    Copy-Item $smartmoneyConfigPath $claudeConfigPath -Force
-    Write-Host "✓ Claude config copied to $claudeConfigPath" -ForegroundColor Green
-} else {
-    Write-Host "✗ Could not find SmartMoney config file" -ForegroundColor Red
-}
+# Build config with actual paths filled in
+$config = @{
+    mcpServers = @{
+        smartmoney = @{
+            command = "python"
+            args    = @("$currentPath\mcp_server\server.py")
+            env     = @{
+                BASE_URL    = "http://localhost:8080"
+                DEBUG       = "false"
+                PYTHONPATH  = "$currentPath\agent-harness"
+            }
+        }
+    }
+} | ConvertTo-Json -Depth 5
+
+$config | Out-File -FilePath $claudeConfigPath -Encoding utf8
+Write-Host "✓ Claude config written to $claudeConfigPath" -ForegroundColor Green
 
 # ============= STEP 6: Verify Installation =============
 Write-Host ""
 Write-Host "[6/6] Verifying installation..." -ForegroundColor Yellow
 
 $verification = @{
-    "CLI Tool" = { python -c "from cli_anything_smartmoney import cli; return True" 2>$null }
-    "MCP Package" = { python -c "import mcp; return True" 2>$null }
-    "FastMCP Package" = { python -c "from mcp.server.fastmcp import FastMCP; return True" 2>$null }
-    "Claude Config" = { Test-Path $claudeConfigPath }
+    "CLI Tool"     = { python -c "from cli_anything_smartmoney import cli; print('ok')" 2>$null; $LASTEXITCODE -eq 0 }
+    "MCP Package"  = { python -c "import mcp; print('ok')" 2>$null; $LASTEXITCODE -eq 0 }
+    "FastMCP"      = { python -c "from mcp.server.fastmcp import FastMCP; print('ok')" 2>$null; $LASTEXITCODE -eq 0 }
+    "Claude Config"= { Test-Path $claudeConfigPath }
     ".instructions.md" = { Test-Path ".instructions.md" }
-    ".env file" = { Test-Path ".env" }
+    ".env file"    = { Test-Path ".env" }
 }
 
 $allOk = $true
 foreach ($check in $verification.GetEnumerator()) {
     try {
-        if ($check.Value.Invoke()) {
+        if (& $check.Value) {
             Write-Host "✓ $($check.Name)" -ForegroundColor Green
         } else {
             Write-Host "✗ $($check.Name)" -ForegroundColor Red

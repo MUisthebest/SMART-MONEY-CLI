@@ -287,7 +287,7 @@ class SmartMoneyAPI:
             },
             json={
                 "amount": amount,
-                "category": category,
+                "category": category.upper(),
                 "type": transaction_type,
                 "description": description,
                 "date": now,   # 🔥 thêm dòng này

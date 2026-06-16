@@ -22,6 +22,7 @@ if sys.platform == "win32":
 
 def pretty(data):
     print(json.dumps(data, indent=2, ensure_ascii=False))
+    sys.stdout.write(json.dumps(data, indent = 2, ensure_ascii=False))
 
 
 def main():
