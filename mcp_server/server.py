@@ -33,6 +33,16 @@ from cli_anything_smartmoney.storage.token_storage import save_token, load_token
 from cli_anything_smartmoney.config import BASE_URL
 from cli_anything_smartmoney.validators import ProjectValidator
 
+# Device Flow auth — mcp_server/auth.py
+import importlib.util as _ilu
+_auth_spec = _ilu.spec_from_file_location(
+    "auth", Path(__file__).resolve().parent / "auth.py"
+)
+_auth_mod = _ilu.module_from_spec(_auth_spec)
+_auth_spec.loader.exec_module(_auth_mod)
+device_flow_login  = _auth_mod.login
+device_flow_logout = _auth_mod.logout
+
 # ─── Requests timeout patch ────────────────────────────────────────────────────
 # api_client.py passes no timeout; patch at Session level so every outgoing
 # HTTP call gets a hard ceiling.
@@ -94,24 +104,29 @@ async def _run(fn) -> dict:
 # ════════════════════════════════════════════════════════════════════════════════
 
 @mcp.tool()
-async def login(email: str, password: str) -> dict:
-    """Login to SmartMoney and save the access token locally."""
-    def _do():
-        api = SmartMoneyAPI(BASE_URL)
-        data = api.login(email, password)
-        if data.get("success"):
-            save_token(data["data"]["accessToken"])
-        return data
-    return await _run(_do)
+async def login() -> dict:
+    """
+    Login to SmartMoney via browser (OAuth 2.0 Device Flow).
+    Opens browser automatically — credentials never pass through Claude/MCP.
+    Token is saved to ~/.config/smartmoney/credentials.json.
+    """
+    loop = asyncio.get_running_loop()
+    success = await loop.run_in_executor(_executor, device_flow_login)
+    if success:
+        return {"success": True, "message": "Logged in successfully. You can now use all SmartMoney tools."}
+    return {"success": False, "message": "Login failed or timed out. Please try again."}
 
 
 @mcp.tool()
 async def logout() -> dict:
     """Logout from SmartMoney and clear the saved token."""
     def _do():
-        data = _api().logout()
+        try:
+            _api().logout()
+        except Exception:
+            pass
         clear_token()
-        return data
+        return {"success": True, "message": "Logged out successfully."}
     return await _run(_do)
 
 
