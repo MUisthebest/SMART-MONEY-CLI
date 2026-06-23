@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from .api_client import SmartMoneyAPI
 from .config import BASE_URL
@@ -32,10 +33,8 @@ def main():
 
     # ========================= AUTH =========================
     
-    # login
-    login_parser = sub.add_parser("login", help="Login to SmartMoney")
-    login_parser.add_argument("--email", required=True, help="Email address")
-    login_parser.add_argument("--password", required=True, help="Password")
+    # login — Device Flow (no credentials passed via CLI)
+    sub.add_parser("login", help="Login to SmartMoney via browser (Device Flow)")
 
     # logout
     sub.add_parser("logout", help="Logout from SmartMoney")
@@ -247,13 +246,13 @@ def main():
         api.set_token(saved_token)
 
     if args.command == "login":
-        data = api.login(args.email, args.password)
-
-        if data.get("success"):
-            token = data["data"]["accessToken"]
-            save_token(token)
-
-        pretty(data)
+        import importlib.util as _ilu
+        _auth_path = Path(__file__).resolve().parent.parent.parent / "mcp_server" / "auth.py"
+        _spec = _ilu.spec_from_file_location("auth", _auth_path)
+        _auth = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_auth)
+        success = _auth.login()
+        pretty({"success": success, "message": "Logged in." if success else "Login failed."})
 
     elif args.command == "logout":
         data = api.logout()
