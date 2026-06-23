@@ -1,209 +1,157 @@
-# 🎯 Tích Hợp SmartMoney Skill Vào Claude - TÓM TẮT
+# SmartMoney MCP — Configuration Summary
 
-## 📌 3 Cách Tích Hợp
+## Integration Methods
 
-### 1️⃣ **Claude Desktop (Recommended)**
-Sử dụng MCP Server - cách tốt nhất cho Claude Desktop.
-
-**Bước:**
-1. Copy `claude_desktop_config.json` vào folder Claude config
-2. Restart Claude
-3. Chat: "Login to smartmoney"
-
-**Config Path:** `%APPDATA%\Claude\claude_desktop_config.json`
+| Method | Setup Time | Best For |
+|--------|-----------|----------|
+| **Claude Desktop (MCP)** | ~5 min | Daily use — full tool integration |
+| **Claude Code (Skills)** | ~1 min | Development workflow |
+| **Auto-instructions** | 0 min | Quick reference via `.instructions.md` |
 
 ---
 
-### 2️⃣ **Codebase/Copilot Chat (Via Skills)**
-Sử dụng SKILL.md file trực tiếp.
-
-**Bước:**
-1. Đưa SKILL.md vào `.vscode/skills/`
-2. Hoặc để ở `skills/cli-anything-smartmoney/SKILL.md`
-3. Copilot tự động load
-
----
-
-### 3️⃣ **Chat Instructions (Auto)**
-Claude tự động đọc `.instructions.md`
-
-**Bước:**
-1. `.instructions.md` đã tạo sẵn
-2. Claude tự động biết cách dùng CLI
-
----
-
-## 🚀 Quick Start (5 Phút)
-
-### Cài Đặt Nhanh
+## Quick Setup (5 Minutes)
 
 ```powershell
-# 1. Cài MCP + dependencies
-pip install mcp fastmcp python-dotenv
+# 1. Install Python packages
+pip install mcp fastmcp python-dotenv requests pytz
 
-# 2. Cài CLI tool
+# 2. Install the CLI package
 cd agent-harness
 pip install -e .
+cd ..
 
-# 3. Cài MCP server requirements
-cd ..\mcp_server
-pip install -r requirements.txt
+# 3. Install MCP server requirements
+pip install -r mcp_server/requirements.txt
 
-# 4. Config Claude (Edit file này):
-# %APPDATA%\Claude\claude_desktop_config.json
-# (Copy nội dung từ mcp_server/claude_desktop_config.json)
+# 4. Copy Claude Desktop config (edit paths first!)
+copy mcp_server\claude_desktop_config.json %APPDATA%\Claude\claude_desktop_config.json
 
 # 5. Restart Claude Desktop
 ```
 
 ---
 
-## 📁 Files Đã Chuẩn Bị
+## Prepared Files
 
-| File | Mục đích | Status |
+| File | Purpose | Status |
 |------|---------|--------|
-| `.instructions.md` | Claude auto-load | ✅ Created |
-| `SKILL.md` | Skill documentation | ✅ Updated |
-| `mcp_server/server.py` | MCP Server | ✅ Fixed |
-| `mcp_server/claude_desktop_config.json` | Claude config | ✅ Updated |
-| `CLAUDE_INTEGRATION.md` | Setup guide | ✅ Created |
-| `SETUP_CLAUDE.md` | Detailed steps | ✅ Created |
-| `.env` | Config | ✅ Created earlier |
+| `.instructions.md` | Auto-loaded by Claude Code | Ready |
+| `skills/cli-anything-smartmoney/SKILL.md` | Skill documentation | Ready |
+| `mcp_server/server.py` | MCP server (40+ tools) | Ready |
+| `mcp_server/auth.py` | OAuth 2.0 Device Flow login | Ready |
+| `mcp_server/claude_desktop_config.json` | Config template to copy | Ready |
+| `mcp_server/requirements.txt` | MCP server dependencies | Ready |
+| `.env` | Environment config | Create if missing |
 
 ---
 
-## 🎮 Usage Examples
+## Claude Desktop Config
 
-### Trong Claude Chat:
+**Path:** `%APPDATA%\Claude\claude_desktop_config.json`
 
-**Example 1: Login**
-```
-User: Login to SmartMoney
-Claude: cli-anything-smartmoney login --email user@example.com --password pass
+```json
+{
+  "mcpServers": {
+    "smartmoney": {
+      "command": "python",
+      "args": ["C:\\<absolute-path>\\mcp_server\\server.py"],
+      "env": {
+        "BASE_URL": "http://localhost:8080",
+        "DEBUG": "false",
+        "PYTHONPATH": "C:\\<absolute-path>\\agent-harness"
+      }
+    }
+  }
+}
 ```
 
-**Example 2: Add Transaction**
-```
-User: Add 50k food expense
-Claude: cli-anything-smartmoney transaction add --amount 50000 --category Food --type EXPENSE --description food
-```
-
-**Example 3: Create Project**
-```
-User: Create vacation project target 5 million deadline Dec 31
-Claude: cli-anything-smartmoney project create --name Vacation --target-amount 5000000 --deadline 2024-12-31
-```
+Replace `<absolute-path>` with the actual path to the `SMART-MONEY-CLI` folder on your machine.
 
 ---
 
-## ✅ Verification
+## `.env` File
 
-### Test MCP Server
-```powershell
-# Run this in terminal
-cd mcp_server
-python server.py
-# Should see: "Listening on stdio"
-```
-
-### Test CLI
-```powershell
-# Test commands
-cli-anything-smartmoney --help
-cli-anything-smartmoney login --help
-```
-
-### Test in Claude
-1. Open Claude Desktop
-2. Type: "List my SmartMoney transactions"
-3. Claude should execute CLI command
-
----
-
-## 🔧 Environment Variables
-
-**`.env` file (gốc workspace):**
 ```env
 BASE_URL=http://localhost:8080
 DEBUG=false
 ```
 
-**Claude config env:**
-```json
-"env": {
-  "BASE_URL": "http://localhost:8080",
-  "DEBUG": "false",
-  "PYTHONPATH": "C:\\Users\\ASUS\\Documents\\GitHub\\SMART-MONEY-CLI\\agent-harness"
-}
+---
+
+## MCP Tool Groups
+
+| Group | Tools |
+|-------|-------|
+| **Auth** | login, logout, register, verify_email, forgot_password, verify_otp, reset_password, google_login |
+| **Profile** | get_profile, update_profile |
+| **Notifications** | enable_notification, disable_notification, notification_status |
+| **User Income** | get_user_income, create_user_income, update_user_income, delete_user_income |
+| **Financial Profile** | get_financial_profile, create_financial_profile, update_financial_profile, delete_financial_profile |
+| **Budgets** | list_budgets, get_budget, create_budget, create_bulk_budgets, update_budget, delete_budget |
+| **Transactions** | create_transaction, list_transactions, get_transaction, update_transaction, delete_transaction, transaction_analytics |
+| **Projects** | check_project_constraints, create_project, list_projects, get_project, update_project, delete_project |
+| **Contributions** | add_project_contribution, list_project_contributions, get_project_contribution_summary |
+| **Members** | invite_project_member, accept_project_invite, remove_project_member |
+| **Tracking** | create_project_tracking, get_project_tracking, update_project_tracking, delete_project_tracking, get_project_history |
+
+---
+
+## Key Valid Values
+
+**Transaction & budget categories:**
+`FOOD` | `CLOTHING` | `UTILITIES` | `TRANSPORTATION` | `ENTERTAINMENT` | `HEALTH` | `SHOPPING` | `EDUCATION` | `OTHER`
+
+**Transaction types:** `INCOME` | `EXPENSE`
+
+**Project priority:** `LOW` | `MEDIUM` | `HIGH` (each active project must have a unique priority)
+
+**Project constraints:**
+- Maximum 3 active projects at a time
+- Deadline: today to 60 months from now (format: `YYYY-MM-DD`)
+- User income must be set before creating a project
+
+---
+
+## Common Issues & Fixes
+
+| Issue | Fix |
+|-------|-----|
+| Module not found | `pip install -e agent-harness` |
+| MCP not recognized | `pip install mcp fastmcp` |
+| Claude can't find MCP server | Check absolute paths in config; restart Claude |
+| API connection refused | Start backend on `:8080`; check `BASE_URL` in `.env` |
+| 401 Unauthorized | Re-login; token expired |
+
+---
+
+## Verify Setup
+
+```powershell
+# Python packages installed?
+python -c "import mcp; from mcp.server.fastmcp import FastMCP; print('MCP OK')"
+
+# CLI package installed?
+python -c "from cli_anything_smartmoney.api_client import SmartMoneyAPI; print('CLI OK')"
+
+# Config exists?
+Test-Path "$env:APPDATA\Claude\claude_desktop_config.json"
+
+# MCP server starts without errors?
+python mcp_server/server.py
+# (Ctrl+C to stop)
 ```
 
 ---
 
-## 🐛 Common Issues & Fixes
+## Documentation Map
 
-| Issue | Cause | Fix |
-|-------|-------|-----|
-| Module not found | PYTHONPATH not set | Add to config env |
-| Claude can't find MCP | Wrong path | Check absolute path |
-| "Connection refused" | API server down | Start backend on :8080 |
-| Token not saving | Permission issue | Check storage folder |
-
----
-
-## 📋 Checklist
-
-### Setup Claude Desktop
-- [ ] Edit `.env` with BASE_URL
-- [ ] Copy `claude_desktop_config.json` to `%APPDATA%\Claude\`
-- [ ] Restart Claude completely
-- [ ] Test with simple command
-
-### Setup MCP Server
-- [ ] Install `mcp`, `fastmcp`
-- [ ] Install CLI tool: `pip install -e agent-harness`
-- [ ] Install MCP deps: `pip install -r mcp_server/requirements.txt`
-- [ ] Test: `python mcp_server/server.py`
-
-### Verify Integration
-- [ ] `.instructions.md` exists
-- [ ] `SKILL.md` has all commands
-- [ ] `server.py` imports correctly
-- [ ] Claude chat recognizes SmartMoney
-
----
-
-## 🎓 Next Steps
-
-1. **Complete Setup** → Follow SETUP_CLAUDE.md
-2. **Test Commands** → Try examples in Claude chat
-3. **Add More Tools** → Expand MCP server with more methods
-4. **Deploy** → Share config with team
-
----
-
-## 📚 Documentation Files
-
-- **CLAUDE_INTEGRATION.md** - Complete integration guide (3 methods)
-- **SETUP_CLAUDE.md** - Step-by-step setup with troubleshooting
-- **.instructions.md** - Claude auto-loads for quick reference
-- **SKILL.md** - Full command documentation
-- **README** (coming) - Overview
-
----
-
-## 💡 Pro Tips
-
-1. **Token Management:** Tokens auto-save after login, no need to manage
-2. **Base URL:** Change `BASE_URL` in `.env` to switch servers
-3. **Debugging:** Set `DEBUG=true` in .env for verbose logs
-4. **Batch Commands:** Claude can chain multiple CLI commands
-5. **Context:** Claude remembers login session within same chat
-
----
-
-## 🔗 Resources
-
-- [MCP Specification](https://modelcontextprotocol.io/)
-- [Claude Desktop Guide](https://www.anthropic.com/claude/desktop)
-- [SmartMoney CLI Docs](./SKILL.md)
-- [Integration Guide](./CLAUDE_INTEGRATION.md)
+| File | Content |
+|------|---------|
+| **README.md** | Project overview, tool list, quick start |
+| **ARCHITECTURE.md** | System design, data flow, async model |
+| **CLAUDE_INTEGRATION.md** | All 3 integration methods with setup steps |
+| **CONFIG_SUMMARY.md** | This file — quick reference |
+| **SETUP_CODE.md** | Detailed step-by-step installation guide |
+| **QUICK_REF.md** | Developer cheat sheet |
+| **SKILL.md** | Full CLI and tool reference |

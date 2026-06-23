@@ -1,198 +1,247 @@
-# Setup Script cho Claude Integration
+# Setup Guide — SmartMoney MCP with Claude Desktop
 
-## Windows Setup (PowerShell)
+Step-by-step instructions for connecting SmartMoney to Claude Desktop via MCP.
 
-### Step 1: Kiểm tra Python
+---
+
+## Prerequisites
+
+- Python 3.8 or higher
+- pip (comes with Python)
+- Claude Desktop (latest version)
+- Backend API running at `http://localhost:8080`
+- PowerShell 5.0+ (Windows)
+
+Verify Python:
 ```powershell
-python --version
+python --version    # 3.8+
 pip --version
-```
-
-### Step 2: Cài đặt MCP Package
-```powershell
-pip install mcp fastmcp
-```
-
-### Step 3: Cài đặt CLI Tool
-```powershell
-cd C:\Users\ASUS\Documents\GitHub\SMART-MONEY-CLI\agent-harness
-pip install -e .
-```
-
-### Step 4: Cài đặt Dependencies MCP Server
-```powershell
-cd ..\mcp_server
-pip install -r requirements.txt
-```
-
-### Step 5: Copy Claude Config
-```powershell
-# Windows AppData path
-$claudeConfigPath = "$env:APPDATA\Claude\claude_desktop_config.json"
-
-# Nếu folder chưa tồn tại
-if (-not (Test-Path (Split-Path $claudeConfigPath))) {
-    New-Item -ItemType Directory -Force -Path (Split-Path $claudeConfigPath) | Out-Null
-}
-
-# Copy hoặc merge config
-# (Tham khảo file CLAUDE_INTEGRATION.md cho format)
-```
-
-### Step 6: Restart Claude Desktop
-- Đóng Claude Desktop hoàn toàn
-- Mở lại
-
-### Step 7: Test MCP Connection
-```powershell
-# Trong Claude Chat, hãy thử:
-# "Login to smartmoney with email test@example.com and password test123"
-# Hoặc: "Add 50000 as food expense"
 ```
 
 ---
 
-## Manual Config for Claude Desktop
+## Step 1 — Install Python Packages
 
-### File Path:
+```powershell
+pip install mcp fastmcp python-dotenv requests pytz
+```
+
+Verify:
+```powershell
+python -c "from mcp.server.fastmcp import FastMCP; print('FastMCP OK')"
+```
+
+---
+
+## Step 2 — Install the CLI Package
+
+```powershell
+cd agent-harness
+pip install -e .
+cd ..
+```
+
+Verify:
+```powershell
+python -c "from cli_anything_smartmoney.api_client import SmartMoneyAPI; print('CLI package OK')"
+```
+
+---
+
+## Step 3 — Install MCP Server Requirements
+
+```powershell
+pip install -r mcp_server/requirements.txt
+```
+
+---
+
+## Step 4 — Create the `.env` File
+
+Create `.env` in the project root if it does not exist:
+
+```env
+BASE_URL=http://localhost:8080
+DEBUG=false
+```
+
+---
+
+## Step 5 — Configure Claude Desktop
+
+The config file tells Claude Desktop how to launch the MCP server.
+
+**Config file path:**
 ```
 %APPDATA%\Claude\claude_desktop_config.json
 ```
 
-### Content:
+Copy the template and edit it:
+
+```powershell
+# Create the Claude config directory if needed
+$claudeDir = "$env:APPDATA\Claude"
+if (-not (Test-Path $claudeDir)) {
+    New-Item -ItemType Directory -Force -Path $claudeDir | Out-Null
+}
+
+# Copy template
+Copy-Item "mcp_server\claude_desktop_config.json" "$claudeDir\claude_desktop_config.json" -Force
+```
+
+Then open the copied file and replace the placeholder paths with absolute paths on your machine:
+
 ```json
 {
   "mcpServers": {
     "smartmoney": {
       "command": "python",
       "args": [
-        "C:\\Users\\ASUS\\Documents\\GitHub\\SMART-MONEY-CLI\\mcp_server\\server.py"
+        "C:\\Users\\YourName\\path\\to\\SMART-MONEY-CLI\\mcp_server\\server.py"
       ],
       "env": {
         "BASE_URL": "http://localhost:8080",
         "DEBUG": "false",
-        "PYTHONPATH": "C:\\Users\\ASUS\\Documents\\GitHub\\SMART-MONEY-CLI\\agent-harness"
+        "PYTHONPATH": "C:\\Users\\YourName\\path\\to\\SMART-MONEY-CLI\\agent-harness"
       }
     }
   }
 }
 ```
 
+To get the correct absolute path:
+```powershell
+(Get-Item "mcp_server\server.py").FullName
+(Get-Item "agent-harness").FullName
+```
+
+---
+
+## Step 6 — Restart Claude Desktop
+
+Close Claude Desktop completely — including from the system tray — then reopen it.
+
+Claude Desktop reads the config on startup and spawns the MCP server process automatically.
+
+---
+
+## Step 7 — Test the Connection
+
+In Claude Desktop chat, type:
+```
+Login to SmartMoney
+```
+
+Expected result: Claude calls the `login` tool, which opens your browser for OAuth authentication.
+
+If login succeeds, try:
+```
+Show my profile
+Add a 50000 food expense for lunch
+List my transactions
+```
+
+---
+
+## Automated Setup Alternative
+
+Instead of the steps above, run the automated setup script:
+
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\setup_claude.ps1
+```
+
+The script installs dependencies, configures Claude Desktop, and verifies the installation.
+
 ---
 
 ## Troubleshooting
 
-### Problem: "ModuleNotFoundError: No module named 'cli_anything_smartmoney'"
+### Problem: Claude shows no SmartMoney tools
 
-**Solution:**
+1. Verify the config file exists:
+   ```powershell
+   Test-Path "$env:APPDATA\Claude\claude_desktop_config.json"
+   ```
+2. Check that paths in the config are absolute and correct:
+   ```powershell
+   Get-Content "$env:APPDATA\Claude\claude_desktop_config.json"
+   ```
+3. Close Claude completely (Task Manager → end all Claude processes), then reopen.
+4. Check Claude logs:
+   ```powershell
+   Get-ChildItem "$env:APPDATA\Claude\logs\" | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+   ```
+
+---
+
+### Problem: `ModuleNotFoundError: No module named 'cli_anything_smartmoney'`
+
 ```powershell
 cd agent-harness
+pip uninstall cli-anything-smartmoney -y
 pip install -e .
-
-# Hoặc add to PYTHONPATH
-$env:PYTHONPATH += ";C:\Users\ASUS\Documents\GitHub\SMART-MONEY-CLI\agent-harness"
+python -c "from cli_anything_smartmoney.api_client import SmartMoneyAPI; print('OK')"
 ```
 
-### Problem: "mcp.server.fastmcp not found"
+Also confirm `PYTHONPATH` in `claude_desktop_config.json` points to the `agent-harness` folder.
 
-**Solution:**
+---
+
+### Problem: `ModuleNotFoundError: No module named 'mcp'`
+
 ```powershell
+pip uninstall mcp fastmcp -y
 pip install mcp fastmcp
-```
-
-### Problem: "Base URL connection refused"
-
-**Solution:**
-- Kiểm tra API server running: `http://localhost:8080`
-- Hoặc sửa `BASE_URL` trong `.env` hoặc config
-
-### Problem: Claude không thấy MCP server
-
-**Solution:**
-1. Kiểm tra đường dẫn file path chính xác
-2. Restart Claude Desktop (đóng hẳn, mở lại)
-3. Kiểm tra logs: `C:\Users\ASUS\AppData\Roaming\Claude\logs\`
-
----
-
-## Test Commands
-
-Sau khi setup, hãy test các command này trong Claude:
-
-```
-1. Simple Login:
-   "Login with email bang@gmail.com and password test123"
-   
-2. Add Transaction:
-   "Add 50000 VND food expense for lunch"
-   
-3. List Transactions:
-   "Show my transactions from page 0"
-   
-4. Transaction Analytics:
-   "Show me analytics for 2024"
+python -c "from mcp.server.fastmcp import FastMCP; print('OK')"
 ```
 
 ---
 
-## Quick Checklist
+### Problem: `Cannot connect to SmartMoney backend`
 
-- [ ] Python 3.8+ installed
-- [ ] pip install mcp fastmcp
-- [ ] pip install -e agent-harness
-- [ ] .env file exists with BASE_URL
-- [ ] claude_desktop_config.json updated with correct paths
-- [ ] Claude Desktop restarted
-- [ ] Test command works in Chat
+1. Start the backend API server so it listens on `http://localhost:8080`.
+2. Verify it is reachable:
+   ```powershell
+   Invoke-WebRequest -Uri "http://localhost:8080/api/v1/auth/me" -ErrorAction SilentlyContinue
+   ```
+3. If the API runs on a different port, update `BASE_URL` in `.env` and in `claude_desktop_config.json`.
 
 ---
 
-## File Locations
+### Problem: Login fails or times out
 
+- The `login` tool opens a browser tab for OAuth. If no browser opens, check that a default browser is configured.
+- If the browser opens but the page errors, verify the backend server is running and supports the device flow endpoint.
+- Try again — the token request has a time limit.
+
+---
+
+### Problem: `401 Unauthorized`
+
+The stored token has expired. Re-run:
 ```
-C:\Users\ASUS\Documents\GitHub\SMART-MONEY-CLI\
-├── .env                                    # Config
-├── .instructions.md                        # Claude auto-loads this
-├── CLAUDE_INTEGRATION.md                   # Setup guide
-├── agent-harness/
-│   ├── cli_anything_smartmoney/
-│   │   ├── cli.py
-│   │   ├── api_client.py
-│   │   ├── config.py
-│   │   └── storage/
-│   └── setup.py
-├── mcp_server/
-│   ├── server.py                           # MCP Server
-│   ├── requirements.txt
-│   └── claude_desktop_config.json          # Config to copy
-└── skills/
-    └── cli-anything-smartmoney/
-        └── SKILL.md
+In Claude: "Login to SmartMoney"
 ```
 
 ---
 
-## Environment Setup
+## Verification Checklist
 
-```powershell
-# 1. Activate venv
-.venv\Scripts\Activate.ps1
-
-# 2. Set Python path
-$env:PYTHONPATH = "C:\Users\ASUS\Documents\GitHub\SMART-MONEY-CLI\agent-harness"
-
-# 3. Install dependencies
-pip install -e agent-harness
-pip install -r mcp_server/requirements.txt
-
-# 4. Check installation
-python -c "from cli_anything_smartmoney import cli; print('OK')"
-```
+- [ ] `python --version` shows 3.8+
+- [ ] `pip install mcp fastmcp python-dotenv requests pytz` succeeded
+- [ ] `pip install -e agent-harness` succeeded
+- [ ] `.env` file exists with `BASE_URL`
+- [ ] `claude_desktop_config.json` is at `%APPDATA%\Claude\`
+- [ ] Paths inside the config are absolute and correct
+- [ ] Claude Desktop has been fully restarted
+- [ ] `login` tool opens browser successfully
+- [ ] A simple command like `get_profile` returns data
 
 ---
 
 ## References
 
-- MCP Docs: https://modelcontextprotocol.io/
+- MCP Documentation: https://modelcontextprotocol.io/
 - Claude Desktop: https://www.anthropic.com/claude/download
-- FastMCP: https://github.com/jlouis/fastmcp

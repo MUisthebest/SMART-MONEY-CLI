@@ -1,336 +1,257 @@
-# SmartMoney Claude Integration Architecture
+# SmartMoney MCP — System Architecture
 
-## 🏗️ System Architecture
+## Overview
+
+The system connects Claude Desktop to a Spring Boot backend through an MCP (Model Context Protocol) server written in Python. Claude calls MCP tools, which are async wrappers that execute HTTP requests against the backend via the `SmartMoneyAPI` client.
+
+---
+
+## Component Diagram
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                      Claude Desktop                         │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  Claude Chat                                          │  │
-│  │  "Add 50k food expense"                               │  │
-│  └──────────────────────┬────────────────────────────────┘  │
-└─────────────────────────┼────────────────────────────────────┘
-                          │
-                          │ MCP Protocol
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    MCP Server                               │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  FastMCP Instance                                     │  │
-│  │  - login()                                            │  │
-│  │  - add_expense()                                      │  │
-│  │  - list_transactions()                                │  │
-│  │  - (More tools...)                                    │  │
-│  └──────────────────────┬────────────────────────────────┘  │
-│                          │                                   │
-│  mcp_server/server.py    │ Import                           │
-└──────────────────────────┼─────────────────────────────────-┘
-                          │
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│              SmartMoney CLI Tool                            │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  SmartMoneyAPI Client                                 │  │
-│  │  - login(email, password)                             │  │
-│  │  - create_transaction(amount, category, ...)          │  │
-│  │  - list_transactions(page, size, ...)                 │  │
-│  │  - list_projects()                                    │  │
-│  │  - (50+ methods)                                      │  │
-│  └──────────────────────┬────────────────────────────────┘  │
-│  agent-harness/                                             │
-│  cli_anything_smartmoney/                                   │
-└──────────────────────────┼─────────────────────────────────-┘
-                          │
-                          │ HTTP REST API
-                          ▼
-┌─────────────────────────────────────────────────────────────┐
-│              Backend API Server                             │
-│  http://localhost:8080                                      │
-│  - /api/v1/auth/login                                       │
-│  - /api/v1/auth/register                                    │
-│  - /api/v1/transactions                                     │
-│  - /api/v1/projects                                         │
-│  - (More endpoints...)                                      │
-└─────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│                     Claude Desktop                       │
+│   "Add 50000 food expense for lunch"                     │
+└──────────────────────────┬───────────────────────────────┘
+                           │  MCP Protocol (JSON-RPC / stdio)
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│              mcp_server/server.py                        │
+│                                                          │
+│   FastMCP instance  +  asyncio  +  ThreadPoolExecutor   │
+│                                                          │
+│   MCP tools (async):                                     │
+│     Auth:         login, logout, register, ...           │
+│     Profile:      get_profile, update_profile            │
+│     Notifications: enable/disable/status                 │
+│     Income:       get/create/update/delete_user_income   │
+│     Fin. Profile: get/create/update/delete               │
+│     Budgets:      list/get/create/bulk/update/delete     │
+│     Transactions: create/list/get/update/delete/analytics│
+│     Projects:     create/list/get/update/delete + check  │
+│     Contributions: add/list/summary                      │
+│     Members:      invite/accept/remove                   │
+│     Tracking:     create/get/update/delete/history       │
+└──────────────────────────┬───────────────────────────────┘
+                           │  Python import
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│         agent-harness/cli_anything_smartmoney/           │
+│                                                          │
+│   api_client.py  — SmartMoneyAPI                         │
+│     Full HTTP client for all backend endpoints           │
+│     Manages Bearer token header                          │
+│     Uses Asia/Ho_Chi_Minh timezone for timestamps        │
+│                                                          │
+│   validators.py  — Input validation (client-side)        │
+│     ProjectValidator   (constraints, priority conflict)  │
+│     IncomeValidator    (net/usable income rules)         │
+│     BudgetValidator    (category, amount, bulk rules)    │
+│     FinancialProfileValidator  (enum checks)             │
+│                                                          │
+│   storage/__init__.py  — JWT token persistence           │
+│     save_token / load_token / clear_token                │
+│     Stored at ~/.config/smartmoney/credentials.json      │
+│                                                          │
+│   config.py  — .env loader                               │
+│     BASE_URL (default: http://localhost:8080)            │
+│     DEBUG                                                │
+└──────────────────────────┬───────────────────────────────┘
+                           │  HTTP REST (requests, 15 s timeout)
+                           ▼
+┌──────────────────────────────────────────────────────────┐
+│              Backend API  (Spring Boot)                  │
+│              http://localhost:8080                        │
+│                                                          │
+│   /api/v1/auth/*                                         │
+│   /api/v1/user-income/me                                 │
+│   /api/v1/user-financial-profile                         │
+│   /api/v1/budgets  +  /api/v1/budgets/bulk               │
+│   /api/v1/transactions  +  /api/v1/transactions/analytics│
+│   /api/v1/projects  +  /api/v1/projects/{id}/*           │
+└──────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 📊 Integration Flow
-
-### User Input → Claude Chat
+## Request Flow
 
 ```
-User: "Add 50000 food expense for lunch"
-   ↓
-Claude Understanding
-   ↓
-Claude generates command:
-   cli-anything-smartmoney transaction add \
-     --amount 50000 \
-     --category Food \
-     --type EXPENSE \
-     --description lunch
-   ↓
-MCP Server executes tool
-   ↓
-SmartMoneyAPI.create_transaction()
-   ↓
-HTTP POST to /api/v1/transactions
-   ↓
-Result: {"success": true, "transactionId": "tx_123"}
-   ↓
-Claude returns: "✓ Added 50k food expense"
-```
-
----
-
-## 🔄 Claude Desktop Configuration
-
-```json
-{
-  "mcpServers": {
-    "smartmoney": {
-      "command": "python",
-      "args": ["path/to/mcp_server/server.py"],
-      "env": {
-        "BASE_URL": "http://localhost:8080",
-        "PYTHONPATH": "path/to/agent-harness"
-      }
-    }
-  }
-}
-```
-
-**When Claude starts:**
-1. Reads config from `%APPDATA%\Claude\claude_desktop_config.json`
-2. Spawns Python process with `server.py`
-3. Connects via MCP protocol (stdio)
-4. Registers tools from `@mcp.tool()` decorators
-5. Makes tools available in chat
-
----
-
-## 📂 Configuration Files
-
-### 1. `.env` (Environment Config)
-```env
-BASE_URL=http://localhost:8080
-DEBUG=false
-```
-Used by: CLI tool, API client
-
-### 2. `.instructions.md` (Claude Auto-Load)
-```markdown
-# SmartMoney CLI Tool
-Use cli-anything-smartmoney to manage finances...
-```
-Auto-loaded by Copilot Chat
-
-### 3. `claude_desktop_config.json` (Claude Desktop)
-```json
-{
-  "mcpServers": {
-    "smartmoney": {...}
-  }
-}
-```
-Tells Claude how to start MCP server
-
-### 4. `SKILL.md` (Documentation)
-Full reference for all commands
-
----
-
-## 🎯 Data Flow
-
-```
-┌──────────────────────┐
-│  User Input          │
-│  "Add transaction"   │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  Claude Chat                      │
-│  - Understands intent             │
-│  - Converts to CLI command        │
-│  - Calls MCP tool                 │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  MCP Server (server.py)           │
-│  - Receives tool call             │
-│  - Routes to correct function     │
-│  - Creates SmartMoneyAPI instance │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  SmartMoneyAPI Client             │
-│  - Constructs API request         │
-│  - Handles authentication         │
-│  - Manages local token storage    │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  HTTP Request                     │
-│  POST /api/v1/transactions        │
-│  Headers: Authorization: Bearer.. │
-│  Body: {amount, category, type}   │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  Backend API                      │
-│  - Validates request              │
-│  - Processes transaction          │
-│  - Returns response               │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  Response to Claude               │
-│  {"success": true, ...}           │
-└──────────┬───────────────────────┘
-           │
-           ▼
-┌──────────────────────────────────┐
-│  User Result                      │
-│  "✓ Added 50k expense"            │
-└──────────────────────────────────┘
+User (Claude chat)
+    │
+    │  "Add 50000 food expense for lunch"
+    ▼
+Claude (natural language understanding)
+    │
+    │  selects tool: create_transaction
+    │  arguments: {amount: 50000, category: "FOOD",
+    │              transaction_type: "EXPENSE", description: "lunch"}
+    ▼
+server.py — @mcp.tool() async create_transaction(...)
+    │
+    │  await _run(lambda: _api().create_transaction(...))
+    │  _run() dispatches to ThreadPoolExecutor
+    ▼
+SmartMoneyAPI.create_transaction(...)
+    │
+    │  POST /api/v1/transactions
+    │  Authorization: Bearer <token>
+    │  Body: {amount, category, type, description, date}
+    ▼
+Backend API
+    │
+    │  {"success": true, "data": {...}}
+    ▼
+Response back to Claude → "Added 50,000 food expense for lunch."
 ```
 
 ---
 
-## 🔐 Authentication Flow
+## Authentication Flow
+
+Login uses **OAuth 2.0 Device Flow** — credentials are entered in the browser and never pass through Claude or the MCP layer.
 
 ```
-┌─────────────────────────┐
-│  First Time User        │
-│  Needs to Login         │
-└────────────┬────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────┐
-│  Claude: login --email user@example.com     │
-│                --password xxxxxx            │
-└────────────┬────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────┐
-│  Backend validates credentials              │
-│  Returns accessToken                        │
-└────────────┬────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────┐
-│  CLI saves token to local storage            │
-│  ~/.smartmoney/token.json                   │
-└────────────┬────────────────────────────────┘
-             │
-             ▼
-┌─────────────────────────────────────────────┐
-│  Subsequent Commands                        │
-│  Token loaded automatically                 │
-│  Attached to all API requests               │
-└─────────────────────────────────────────────┘
+User: "Login to SmartMoney"
+    │
+    ▼
+login() MCP tool
+    │
+    │  calls device_flow_login() from mcp_server/auth.py
+    │  Opens browser for user to authenticate
+    ▼
+Browser — User enters credentials on SmartMoney login page
+    │
+    ▼
+auth.py receives access token
+    │
+    │  save_token(access_token)
+    │  → ~/.config/smartmoney/credentials.json
+    ▼
+Subsequent MCP tool calls:
+    _api() loads token via load_token()
+    Attaches "Authorization: Bearer <token>" to all requests
 ```
 
 ---
 
-## 🛠️ Tool Registration (MCP)
+## Async Execution Model
 
-**In `mcp_server/server.py`:**
+All MCP tools are `async` functions. Blocking HTTP calls run in a `ThreadPoolExecutor` (8 workers) to avoid blocking the asyncio event loop.
 
 ```python
-@mcp.tool()
-def add_expense(amount: float, category: str, description: str = ""):
-    """Add expense transaction."""
-    return client.create_transaction(
-        amount=amount,
-        category=category,
-        transaction_type="EXPENSE",
-        description=description
-    )
+_executor = ThreadPoolExecutor(max_workers=8)
+
+async def _run(fn) -> dict:
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(_executor, lambda: _safe(fn))
+
+def _safe(fn) -> dict:
+    try:
+        return fn()
+    except requests.exceptions.ConnectionError:
+        return {"success": False, "error": "Cannot connect to backend..."}
+    except requests.exceptions.Timeout:
+        return {"success": False, "error": "Request timed out after 15s."}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
 ```
 
-**Claude sees this as:**
-```
-Tool: add_expense
-Parameters:
-  - amount: float (required)
-  - category: string (required)
-  - description: string (optional)
-Description: "Add expense transaction."
-```
+All HTTP requests have a 15-second timeout enforced via a patched `requests.Session.request`.
 
 ---
 
-## 📡 MCP Protocol
+## Validation Layer
 
-### Message Flow (Simplified)
+Client-side validators run before any HTTP call to catch obvious errors early and return user-friendly messages:
 
-```
-Claude Desktop
-    ├─ stdin/stdout with MCP Server
-    │
-Client Connection:
-    ├─ {"jsonrpc": "2.0", "method": "initialize", ...}
-    └─ {"result": {"capabilities": {"tools": {...}}}}
-    
-Tool Call:
-    ├─ {"jsonrpc": "2.0", "method": "tools/call", 
-    │   "params": {"name": "add_expense", "arguments": {...}}}
-    └─ {"result": {"content": [{"text": "..."}]}}
-```
+| Validator | Covers |
+|-----------|--------|
+| `IncomeValidator` | `net_income >= 0`, `usable_income <= net_income`, currency length |
+| `FinancialProfileValidator` | All 9 profile enum fields |
+| `BudgetValidator` | Category enum, amount > 0, month 1–12, bulk dedup, over-allocation warning |
+| `ProjectValidator` | Name length, deadline format/range (max 60 months), priority uniqueness, max 3 active projects, income prerequisite |
 
 ---
 
-## 🎛️ Configuration Hierarchy
+## Project Constraints (enforced by ProjectValidator)
 
-```
-┌────────────────────────────────┐
-│  system environment            │  (Python PATH, etc.)
-│  variables                     │
-└────────────────────────────────┘
-           ↑
-┌────────────────────────────────┐
-│  claude_desktop_config.json    │  (MCP Server env)
-│  "env" section                 │
-└────────────────────────────────┘
-           ↑
-┌────────────────────────────────┐
-│  .env file                     │  (CLI config)
-│  (BASE_URL, DEBUG)             │
-└────────────────────────────────┘
-           ↑
-┌────────────────────────────────┐
-│  config.py                     │
-│  (Final resolved values)       │
-└────────────────────────────────┘
-```
-
-**Priority:** MCP env > .env file > Default values
+| Constraint | Value |
+|-----------|-------|
+| Max active projects | 3 |
+| Max deadline | 60 months from today |
+| Priority uniqueness | Each active project must have a unique priority (LOW / MEDIUM / HIGH) |
+| Income prerequisite | `net_income` and `usable_income` must be set before creating a project |
+| Max project name | 120 characters |
+| Max description | 500 characters |
 
 ---
 
-## ✅ Integration Checklist
+## Transaction & Budget Categories
 
-- [x] **CLI Tool** - 50+ commands implemented
-- [x] **API Client** - Full REST API wrapper
-- [x] **MCP Server** - FastMCP server with tools
-- [x] **Config Files** - `.env`, `claude_desktop_config.json`
-- [x] **Instructions** - `.instructions.md` auto-loaded
-- [x] **Documentation** - `SKILL.md` complete
-- [x] **Setup Script** - `setup_claude.ps1` automated
+```
+FOOD | CLOTHING | UTILITIES | TRANSPORTATION | ENTERTAINMENT
+HEALTH | SHOPPING | EDUCATION | OTHER
+```
+
+Transaction types: `INCOME` | `EXPENSE`
 
 ---
 
-## 🚀 Ready to Deploy
+## Financial Profile Enums
 
-All components are configured and ready for Claude integration!
+| Field | Valid values |
+|-------|-------------|
+| `role` | `BUSINESS_OWNER`, `FREELANCER`, `OFFICE_WORKER`, `STUDENT` |
+| `living_status` | `DORM`, `OWN_HOUSE`, `RENT_ROOM`, `WITH_FAMILY` |
+| `income_level` | `HIGH`, `LOW`, `MEDIUM` |
+| `transport_mode` | `BUS`, `CAR`, `MOTORBIKE`, `RIDE_HAILING` |
+| `spending_style` | `BALANCED`, `FRUGAL`, `SPENDER` |
+| `work_style` | `HYBRID`, `NONE`, `ONSITE`, `PART_TIME`, `REMOTE` |
+| `family_status` | `MARRIED`, `SINGLE` |
+| `study_intensity` | `COURSE_HEAVY`, `NORMAL` |
+| `health_need` | `HIGH`, `LOW`, `NORMAL` |
 
-**Next: Run `setup_claude.ps1` or follow `SETUP_CLAUDE.md`**
+---
+
+## Configuration Hierarchy
+
+```
+System environment variables
+        ↑  overridden by
+claude_desktop_config.json  "env" section  (PYTHONPATH, BASE_URL)
+        ↑  overridden by
+.env file  (BASE_URL, DEBUG)
+        ↑  resolved by
+config.py  →  BASE_URL, DEBUG used throughout
+```
+
+Priority: MCP env config > `.env` file > default values in `config.py`.
+
+---
+
+## MCP Protocol Details
+
+Claude Desktop spawns the MCP server as a child process and communicates over stdio using JSON-RPC 2.0:
+
+```
+Claude Desktop  ←──stdin/stdout──→  python mcp_server/server.py
+```
+
+Initialization:
+```json
+{"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{}}}
+```
+
+Tool call:
+```json
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "params": {
+    "name": "create_transaction",
+    "arguments": {"amount": 50000, "category": "FOOD",
+                  "transaction_type": "EXPENSE", "description": "lunch"}
+  }
+}
+```
