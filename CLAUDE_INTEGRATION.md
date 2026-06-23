@@ -1,17 +1,33 @@
-# Tích Hợp SmartMoney Skill Vào Claude
+# Integrating SmartMoney with Claude
 
-## 1. Claude Desktop (Cách Dễ Nhất)
+Three ways to connect Claude to SmartMoney. **Method 1 (Claude Desktop MCP)** is recommended for full functionality.
 
-### Setup MCP Server
+---
 
-Skill đã có MCP server ready. Chỉ cần config file `claude_desktop_config.json`:
+## Method 1: Claude Desktop via MCP Server (Recommended)
 
-**Đường dẫn:**
+The MCP server exposes all SmartMoney features as native Claude tools. Claude calls them automatically based on natural language.
+
+### Setup
+
+**1. Install dependencies**
+
+```powershell
+pip install mcp fastmcp python-dotenv requests pytz
+cd agent-harness
+pip install -e .
+cd ..
+pip install -r mcp_server/requirements.txt
+```
+
+**2. Configure Claude Desktop**
+
+Copy `mcp_server/claude_desktop_config.json` to:
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`  
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Linux:** `~/.config/Claude/claude_desktop_config.json`
 
-**Nội dung cần thêm:**
+Edit the file and replace paths with absolute paths on your machine:
 
 ```json
 {
@@ -19,246 +35,151 @@ Skill đã có MCP server ready. Chỉ cần config file `claude_desktop_config.
     "smartmoney": {
       "command": "python",
       "args": [
-        "C:\\Users\\ASUS\\Documents\\GitHub\\SMART-MONEY-CLI\\mcp_server\\server.py"
+        "C:\\Users\\YourName\\path\\to\\SMART-MONEY-CLI\\mcp_server\\server.py"
       ],
       "env": {
-        "BASE_URL": "http://localhost:8080"
+        "BASE_URL": "http://localhost:8080",
+        "DEBUG": "false",
+        "PYTHONPATH": "C:\\Users\\YourName\\path\\to\\SMART-MONEY-CLI\\agent-harness"
       }
     }
   }
 }
 ```
 
-### Chạy MCP Server
+**3. Restart Claude Desktop**
 
-```bash
-# Cài dependencies
-cd mcp_server
-pip install -r requirements.txt
+Close Claude Desktop completely (including from the system tray), then reopen it. The MCP server starts automatically.
 
-# Khởi động server (Claude sẽ tự gọi)
-python server.py
+**4. Test the connection**
+
+In Claude chat, type:
 ```
+Login to SmartMoney
+```
+Claude calls the `login` tool, which opens a browser for OAuth authentication.
+
+### How the MCP server works
+
+```
+Claude Desktop
+    │  MCP Protocol (stdio)
+    ▼
+mcp_server/server.py  (FastMCP + asyncio)
+    │  Python import
+    ▼
+agent-harness/cli_anything_smartmoney/api_client.py
+    │  HTTP REST
+    ▼
+Backend API (http://localhost:8080)
+```
+
+When Claude Desktop starts, it:
+1. Reads `claude_desktop_config.json`
+2. Spawns `python server.py` as a subprocess
+3. Connects over stdio using MCP (JSON-RPC)
+4. Registers all `@mcp.tool()` functions as available tools
+5. Makes those tools available in every chat session
 
 ---
 
-## 2. Codebase/VS Code Copilot Chat (Sử Dụng Skills)
+## Method 2: Claude Code / VS Code (via Skills)
 
-### Cách A: Sử Dụng Skill File
+Use the `SKILL.md` file to give Claude Code context about the CLI and MCP tools.
 
-Skill file (`SKILL.md`) đã được setup đúng format. Đặt nó vào thư mục mặc định:
+### Setup
 
-**Thư mục Skills:**
-```
-~/.vscode/extensions/github.copilot-chat-*/assets/skills/
-```
+Place `skills/cli-anything-smartmoney/SKILL.md` where Claude Code can find it:
 
-hoặc trong workspace:
 ```
 .vscode/skills/cli-anything-smartmoney/SKILL.md
 ```
 
-### Cách B: Dùng Instructions File (.instructions.md)
+Or reference it directly in a Claude Code session — it contains the full command reference and will be loaded as context.
 
-Tạo `.instructions.md` ở gốc workspace để Claude tự động biết cách dùng CLI:
+### Usage
 
-```bash
-# Tạo file
-echo "# SmartMoney CLI Integration
+Claude Code reads the skill and understands available commands:
 
-Use cli-anything-smartmoney command to:
-- Manage finances
-- Track transactions
-- Create projects
-- View analytics
-
-Always authenticate first with: cli-anything-smartmoney login
-
-Base URL: http://localhost:8080
-" > .instructions.md
+```
+You: Add a transaction for 50000 food expense
+Claude: I'll call create_transaction with amount=50000, category=FOOD, ...
 ```
 
 ---
 
-## 3. Copilot Chat dengan Custom Instructions
+## Method 3: Auto-loaded Instructions (`.instructions.md`)
 
-### Option A: Workspace Settings (.vscode/settings.json)
+The `.instructions.md` file in the project root is automatically loaded by Claude Code when working in this directory. It gives Claude the core tool reference without any extra setup.
 
-```json
-{
-  "copilot.chat.contextSettings": {
-    "includeInlineChat": true,
-    "includeExplorer": true,
-    "includeEditors": true
-  },
-  "[markdown]": {
-    "files.exclude": {
-      "**/SKILL.md": false
-    }
-  }
-}
-```
-
-### Option B: Agent Customization (.vscode/.agent.md)
-
-```markdown
----
-applyTo:
-  - codepath: "skills/cli-anything-smartmoney/**"
-    includes: "*.md"
----
-
-# SmartMoney Agent
-
-## Purpose
-Assist with SmartMoney CLI commands for finance management.
-
-## Tools
-- CLI command executor
-- Transaction management
-- Project tracking
-- Analytics
-
-## Instructions
-1. Always verify authentication before running commands
-2. Use appropriate command formats from SKILL.md
-3. Provide examples when needed
-```
+No configuration needed — just open the project in Claude Code and the instructions are active.
 
 ---
 
-## Complete Setup Guide
+## Complete Setup Checklist
 
-### Step 1: Cài Đặt CLI Tool
+### One-time setup
+- [ ] Python 3.8+ installed
+- [ ] `pip install mcp fastmcp python-dotenv requests pytz` done
+- [ ] `pip install -e agent-harness` done
+- [ ] `.env` file exists with `BASE_URL=http://localhost:8080`
+- [ ] `claude_desktop_config.json` copied to `%APPDATA%\Claude\` with correct absolute paths
+- [ ] Claude Desktop restarted
 
-```bash
-cd agent-harness
-pip install -e .
-```
-
-### Step 2: Cài Đặt MCP Dependencies
-
-```bash
-cd mcp_server
-pip install mcp
-```
-
-### Step 3: Config Claude Desktop
-
-Sửa file config của Claude:
-```json
-{
-  "mcpServers": {
-    "smartmoney": {
-      "command": "python",
-      "args": [
-        "C:\\Users\\ASUS\\Documents\\GitHub\\SMART-MONEY-CLI\\mcp_server\\server.py"
-      ],
-      "env": {
-        "BASE_URL": "http://localhost:8080",
-        "DEBUG": "false"
-      }
-    }
-  }
-}
-```
-
-### Step 4: Restart Claude Desktop
-
-- Đóng Claude Desktop hoàn toàn
-- Mở lại - MCP Server sẽ tự động kết nối
-
-### Step 5: Test trong Chat
-
-```
-Tôi muốn login vào SmartMoney
-email: user@example.com
-password: mypassword
-```
-
-Claude sẽ tự động gọi: `cli-anything-smartmoney login --email user@example.com --password mypassword`
+### Per-session
+- [ ] Backend API running on port 8080
+- [ ] Login completed (`login` MCP tool or `cli-anything-smartmoney login`)
 
 ---
 
-## File Structure Hiện Tại
+## Chat Command Examples
 
 ```
-SMART-MONEY-CLI/
-├── .env                              # Config base_url
-├── .instructions.md                  # (tạo) Hướng dẫn cho Claude
-├── agent-harness/
-│   ├── cli_anything_smartmoney/
-│   │   ├── cli.py                   # CLI commands (đã update)
-│   │   ├── api_client.py
-│   │   └── config.py
-│   └── setup.py
-├── mcp_server/
-│   ├── server.py                    # MCP server (tích hợp Claude)
-│   ├── requirements.txt
-│   └── claude_desktop_config.json   # Config file
-└── skills/
-    └── cli-anything-smartmoney/
-        └── SKILL.md                 # Skill documentation (đã update)
-```
+"Login to SmartMoney"
+→ login()  — opens browser for secure OAuth login
 
----
+"Add a 150000 transportation expense for taxi"
+→ create_transaction(amount=150000, category="TRANSPORTATION",
+                     transaction_type="EXPENSE", description="taxi")
 
-## Các Environment Variables Cần
+"Show my transactions filtered by food"
+→ list_transactions(page=0, size=10, category="FOOD")
 
-```env
-# .env file
-BASE_URL=http://localhost:8080
-DEBUG=false
+"What did I spend in May 2026?"
+→ transaction_analytics(year=2026, month=5)
 
-# Hoặc trong claude_desktop_config.json
-"env": {
-  "BASE_URL": "http://localhost:8080",
-  "DEBUG": "false"
-}
+"Create a vacation project targeting 10 million by December"
+→ create_project(name="Vacation", target_amount=10000000,
+                 deadline="2026-12-31", priority="MEDIUM")
+
+"Set food budget to 2 million and transport to 1 million for June"
+→ create_bulk_budgets(month=6, year=2026, food=2000000, transportation=1000000)
+
+"Invite alice@example.com to my vacation project"
+→ invite_project_member(project_id="...", email="alice@example.com")
 ```
 
 ---
 
 ## Troubleshooting
 
-### Claude không nhận MCP Server?
-1. Kiểm tra đường dẫn trong config đúng chưa
-2. Restart Claude Desktop
-3. Kiểm tra Python installed đúng
+| Problem | Solution |
+|---------|----------|
+| Claude shows no SmartMoney tools | Verify config path, restart Claude completely |
+| Wrong path error in logs | Use absolute paths in `claude_desktop_config.json` |
+| `ModuleNotFoundError` | Run `pip install -e agent-harness` and check `PYTHONPATH` |
+| API connection refused | Start backend server on `:8080` |
+| Login times out | Retry; ensure browser popup is allowed |
+| 401 Unauthorized | Re-login; token may have expired |
 
-### CLI commands không chạy?
-1. Kiểm tra `.env` file có `BASE_URL` không
-2. Kiểm tra API server running (`http://localhost:8080`)
-3. Kiểm tra token được lưu đúng
-
-### Import error?
-```bash
-cd agent-harness
-pip install -e .
-```
+Claude Desktop logs: `%APPDATA%\Claude\logs\`
 
 ---
 
-## Quick Integration Checklist
+## Environment Variables Reference
 
-- [ ] Sửa đường dẫn trong `claude_desktop_config.json`
-- [ ] Cài `mcp` package: `pip install mcp`
-- [ ] Cài CLI tool: `pip install -e agent-harness`
-- [ ] Config `.env` với `BASE_URL`
-- [ ] Restart Claude Desktop
-- [ ] Test command trong chat: `login --email test@test.com`
-
----
-
-## Ví Dụ Chat Commands
-
-```
-Claude: Tôi sẽ giúp bạn thêm giao dịch
->>> cli-anything-smartmoney transaction add --amount 50000 --category "Food" --type EXPENSE --description "lunch"
-
-Claude: Tôi sẽ tạo project mới
->>> cli-anything-smartmoney project create --name "Vacation" --target-amount 5000000 --deadline "2024-12-31"
-
-Claude: Xem analytics năm 2024
->>> cli-anything-smartmoney transaction analytics --year 2024
-```
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `BASE_URL` | `http://localhost:8080` | Backend API base URL |
+| `DEBUG` | `false` | Enable verbose logging |
+| `PYTHONPATH` | — | Must point to `agent-harness/` directory |

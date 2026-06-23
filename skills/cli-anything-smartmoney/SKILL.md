@@ -1,22 +1,24 @@
 ---
 name: cli-anything-smartmoney
-description: SmartMoney CLI tool for managing personal finances, transactions, projects, budgets, and expense tracking with advanced analytics and team collaboration features.
+description: SmartMoney CLI tool for managing personal finances, transactions, projects, budgets, income, and expense tracking with analytics and team collaboration features.
 entry: bin/cli-anything-smartmoney.cmd
 version: 1.0.0
 ---
 
-# SmartMoney CLI - Complete Guide
+# SmartMoney CLI — Complete Reference
 
 ## Overview
 
-SmartMoney CLI is a comprehensive command-line tool for managing personal and team finances. It provides functionality for authentication, profile management, transaction tracking, project management with collaborative features, and financial analytics.
+SmartMoney integrates with Claude via two interfaces:
+
+1. **MCP Server** (`mcp_server/server.py`) — recommended for Claude Desktop. Claude calls MCP tools directly (login uses OAuth 2.0 Device Flow via browser).
+2. **CLI Tool** (`cli-anything-smartmoney`) — command-line interface with email/password login, documented below.
 
 ---
 
-## Authentication Commands
+## Authentication
 
-### Login
-Use to authenticate with email and password.
+### Login (email/password)
 
 ```bash
 cli-anything-smartmoney login --email <email> --password <password>
@@ -24,13 +26,12 @@ cli-anything-smartmoney login --email <email> --password <password>
 
 Example:
 ```bash
-cli-anything-smartmoney login --email bang@gmail.com --password 123456
+cli-anything-smartmoney login --email user@example.com --password mypassword
 ```
 
 ---
 
 ### Register
-Create a new SmartMoney account.
 
 ```bash
 cli-anything-smartmoney register \
@@ -43,16 +44,15 @@ cli-anything-smartmoney register \
 Example:
 ```bash
 cli-anything-smartmoney register \
-  --fullname "Bang Ngo" \
-  --email bang@gmail.com \
-  --password 123456 \
+  --fullname "John Doe" \
+  --email john@example.com \
+  --password secure123 \
   --avatar ./avatar.jpg
 ```
 
 ---
 
 ### Logout
-Log out and clear stored authentication token.
 
 ```bash
 cli-anything-smartmoney logout
@@ -61,21 +61,14 @@ cli-anything-smartmoney logout
 ---
 
 ### Verify Email
-Verify email address with OTP code.
 
 ```bash
 cli-anything-smartmoney verify-email --email <email> --otp <otp>
 ```
 
-Example:
-```bash
-cli-anything-smartmoney verify-email --email bang@gmail.com --otp 123456
-```
-
 ---
 
 ### Forgot Password
-Request password reset via email.
 
 ```bash
 cli-anything-smartmoney forgot --email <email>
@@ -84,7 +77,6 @@ cli-anything-smartmoney forgot --email <email>
 ---
 
 ### Verify OTP (Password Reset)
-Verify OTP during password reset flow.
 
 ```bash
 cli-anything-smartmoney verify-otp --email <email> --otp <otp>
@@ -93,7 +85,6 @@ cli-anything-smartmoney verify-otp --email <email> --otp <otp>
 ---
 
 ### Reset Password
-Set new password using reset token.
 
 ```bash
 cli-anything-smartmoney reset-password \
@@ -104,7 +95,6 @@ cli-anything-smartmoney reset-password \
 ---
 
 ### Google Login
-Authenticate using Google ID token.
 
 ```bash
 cli-anything-smartmoney google-login --id-token <google_id_token>
@@ -115,7 +105,6 @@ cli-anything-smartmoney google-login --id-token <google_id_token>
 ## Profile Management
 
 ### Get Profile
-View current user profile information.
 
 ```bash
 cli-anything-smartmoney profile
@@ -124,7 +113,6 @@ cli-anything-smartmoney profile
 ---
 
 ### Update Profile
-Update user profile (name, phone, avatar).
 
 ```bash
 cli-anything-smartmoney update-profile \
@@ -134,36 +122,18 @@ cli-anything-smartmoney update-profile \
 ```
 
 Examples:
-
-Update avatar:
 ```bash
 cli-anything-smartmoney update-profile --avatar ./new_avatar.jpg
-```
-
-Update full profile:
-```bash
-cli-anything-smartmoney update-profile \
-  --fullname "Bang Ngo Updated" \
-  --phone 0988888888 \
-  --avatar ./avatar.jpg
+cli-anything-smartmoney update-profile --fullname "Jane Doe" --phone 0988888888
 ```
 
 ---
 
 ## Notification Management
 
-### Enable Notifications
 ```bash
 cli-anything-smartmoney notification enable
-```
-
-### Disable Notifications
-```bash
 cli-anything-smartmoney notification disable
-```
-
-### Check Notification Status
-```bash
 cli-anything-smartmoney notification status
 ```
 
@@ -172,7 +142,6 @@ cli-anything-smartmoney notification status
 ## Transaction Management
 
 ### Add Transaction
-Create a new expense or income transaction.
 
 ```bash
 cli-anything-smartmoney transaction add \
@@ -182,30 +151,28 @@ cli-anything-smartmoney transaction add \
   --description <description>
 ```
 
-Examples:
+Valid categories: `FOOD` `CLOTHING` `UTILITIES` `TRANSPORTATION` `ENTERTAINMENT` `HEALTH` `SHOPPING` `EDUCATION` `OTHER`
 
-Add expense:
+Examples:
 ```bash
+# Expense
 cli-anything-smartmoney transaction add \
   --amount 50000 \
-  --category "FOOD" \
+  --category FOOD \
   --type EXPENSE \
-  --description "ăn trưa"
-```
+  --description "lunch"
 
-Add income:
-```bash
+# Income
 cli-anything-smartmoney transaction add \
   --amount 10000000 \
-  --category "Salary" \
+  --category OTHER \
   --type INCOME \
-  --description "lương tháng 5"
+  --description "monthly salary"
 ```
 
 ---
 
 ### List Transactions
-Retrieve transactions with optional filtering.
 
 ```bash
 cli-anything-smartmoney transaction list \
@@ -217,13 +184,12 @@ cli-anything-smartmoney transaction list \
 
 Example:
 ```bash
-cli-anything-smartmoney transaction list --page 0 --size 20 --category "Food"
+cli-anything-smartmoney transaction list --page 0 --size 20 --category FOOD
 ```
 
 ---
 
 ### Get Transaction Detail
-Retrieve details of a specific transaction.
 
 ```bash
 cli-anything-smartmoney transaction detail --id <transaction_id>
@@ -232,7 +198,6 @@ cli-anything-smartmoney transaction detail --id <transaction_id>
 ---
 
 ### Update Transaction
-Modify an existing transaction.
 
 ```bash
 cli-anything-smartmoney transaction update \
@@ -246,7 +211,6 @@ cli-anything-smartmoney transaction update \
 ---
 
 ### Delete Transaction
-Remove a transaction.
 
 ```bash
 cli-anything-smartmoney transaction delete --id <transaction_id>
@@ -255,7 +219,6 @@ cli-anything-smartmoney transaction delete --id <transaction_id>
 ---
 
 ### Transaction Analytics
-Get financial analytics for a period.
 
 ```bash
 cli-anything-smartmoney transaction analytics \
@@ -265,7 +228,7 @@ cli-anything-smartmoney transaction analytics \
 
 Example:
 ```bash
-cli-anything-smartmoney transaction analytics --year 2024 --month 5
+cli-anything-smartmoney transaction analytics --year 2026 --month 5
 ```
 
 ---
@@ -273,33 +236,36 @@ cli-anything-smartmoney transaction analytics --year 2024 --month 5
 ## Project Management
 
 ### Create Project
-Create a new savings or financial project.
 
 ```bash
 cli-anything-smartmoney project create \
   --name <name> \
   --target-amount <amount> \
   --deadline <YYYY-MM-DD> \
-  [--type <PERSONAL|TEAM>] \
+  [--type PERSONAL] \
   [--description <description>] \
   [--priority <LOW|MEDIUM|HIGH>] \
   [--currency <code>]
 ```
+
+Constraints:
+- Maximum 3 active projects
+- Each active project must have a unique priority
+- Deadline: today up to 60 months ahead
+- User income must be set before creating a project
 
 Example:
 ```bash
 cli-anything-smartmoney project create \
   --name "Vacation Fund" \
   --target-amount 5000000 \
-  --deadline "2024-12-31" \
-  --type "PERSONAL" \
-  --priority "HIGH"
+  --deadline "2026-12-31" \
+  --priority HIGH
 ```
 
 ---
 
 ### List Projects
-View all projects.
 
 ```bash
 cli-anything-smartmoney project list
@@ -308,7 +274,6 @@ cli-anything-smartmoney project list
 ---
 
 ### Get Project Details
-Retrieve detailed information about a project.
 
 ```bash
 cli-anything-smartmoney project detail --id <project_id>
@@ -317,7 +282,6 @@ cli-anything-smartmoney project detail --id <project_id>
 ---
 
 ### Update Project
-Modify project information.
 
 ```bash
 cli-anything-smartmoney project update \
@@ -332,7 +296,6 @@ cli-anything-smartmoney project update \
 ---
 
 ### Delete Project
-Remove a project.
 
 ```bash
 cli-anything-smartmoney project delete --id <project_id>
@@ -343,7 +306,6 @@ cli-anything-smartmoney project delete --id <project_id>
 ## Project Contributions
 
 ### Add Contribution
-Add money to a project.
 
 ```bash
 cli-anything-smartmoney project contribution add \
@@ -363,7 +325,6 @@ cli-anything-smartmoney project contribution add \
 ---
 
 ### List Contributions
-View all contributions to a project.
 
 ```bash
 cli-anything-smartmoney project contribution list --project-id <project_id>
@@ -372,7 +333,6 @@ cli-anything-smartmoney project contribution list --project-id <project_id>
 ---
 
 ### Get Contribution Summary
-View contribution summary and statistics.
 
 ```bash
 cli-anything-smartmoney project contribution summary --project-id <project_id>
@@ -383,7 +343,6 @@ cli-anything-smartmoney project contribution summary --project-id <project_id>
 ## Project Members
 
 ### Invite Member
-Invite someone to collaborate on a project.
 
 ```bash
 cli-anything-smartmoney project member invite \
@@ -394,7 +353,6 @@ cli-anything-smartmoney project member invite \
 ---
 
 ### Accept Invite
-Accept an invitation to join a project.
 
 ```bash
 cli-anything-smartmoney project member accept --project-id <project_id>
@@ -403,7 +361,6 @@ cli-anything-smartmoney project member accept --project-id <project_id>
 ---
 
 ### Remove Member
-Remove a member from a project.
 
 ```bash
 cli-anything-smartmoney project member remove \
@@ -416,7 +373,6 @@ cli-anything-smartmoney project member remove \
 ## Project Tracking
 
 ### Create Tracking Record
-Initialize tracking for a project.
 
 ```bash
 cli-anything-smartmoney project tracking create \
@@ -428,7 +384,6 @@ cli-anything-smartmoney project tracking create \
 ---
 
 ### Get Tracking Record
-Retrieve project tracking information.
 
 ```bash
 cli-anything-smartmoney project tracking get --project-id <project_id>
@@ -437,7 +392,6 @@ cli-anything-smartmoney project tracking get --project-id <project_id>
 ---
 
 ### Update Tracking Record
-Update project tracking data.
 
 ```bash
 cli-anything-smartmoney project tracking update \
@@ -449,7 +403,6 @@ cli-anything-smartmoney project tracking update \
 ---
 
 ### Delete Tracking Record
-Remove tracking record for a project.
 
 ```bash
 cli-anything-smartmoney project tracking delete --project-id <project_id>
@@ -458,7 +411,6 @@ cli-anything-smartmoney project tracking delete --project-id <project_id>
 ---
 
 ### Get Project History
-View project history and transactions.
 
 ```bash
 cli-anything-smartmoney project tracking history --project-id <project_id>
@@ -468,20 +420,20 @@ cli-anything-smartmoney project tracking history --project-id <project_id>
 
 ## Features
 
-✅ **Authentication** - Email/password, Google login, secure token storage
-✅ **Profile Management** - Update profile with avatar support
-✅ **Transaction Tracking** - Add, update, delete, analyze transactions
-✅ **Financial Analytics** - Spending insights by category and time
-✅ **Project Management** - Create and manage savings projects
-✅ **Team Collaboration** - Invite members, share projects
-✅ **Progress Tracking** - Monitor savings goals
-✅ **Notifications** - Notification preferences
+- Authentication — email/password, Google login, secure JWT token storage
+- Profile Management — update name, phone, avatar
+- Transaction Tracking — add, update, delete, filter, analyze
+- Financial Analytics — spending breakdown by category and time period
+- Project Management — create and manage savings goals
+- Team Collaboration — invite members, share projects
+- Progress Tracking — monitor savings milestones
+- Notifications — enable/disable preferences
 
 ---
 
 ## Configuration
 
-Create `.env` file in project root:
+Create `.env` in the project root:
 
 ```env
 BASE_URL=http://localhost:8080
@@ -492,28 +444,19 @@ DEBUG=false
 
 ## Behavior Rules
 
-* Use Vietnamese language when user speaks Vietnamese
-* Automatically infer category and transaction type when possible
-* Use FOOD category for meals by default
-* Use SALARY category for salary/income
-* Store JWT tokens locally after login automatically
-* Support file uploads for avatar with multipart/form-data
+- Automatically infer category from context (e.g., meals → `FOOD`, commute → `TRANSPORTATION`, salary → `OTHER` with type `INCOME`)
+- Token is stored locally after login — no need to log in again until it expires
+- Date format: `YYYY-MM-DD` (ISO 8601)
+- Currency amounts are integers (e.g., `50000` for 50,000 VND)
 
 ---
 
 ## Complete Workflow Example
 
 ```bash
-# Register
-cli-anything-smartmoney register \
-  --fullname "John Doe" \
-  --email john@example.com \
-  --password secure123
-
-# Verify email
-cli-anything-smartmoney verify-email \
-  --email john@example.com \
-  --otp 123456
+# Register and verify
+cli-anything-smartmoney register --fullname "John Doe" --email john@example.com --password secure123
+cli-anything-smartmoney verify-email --email john@example.com --otp 123456
 
 # Login
 cli-anything-smartmoney login --email john@example.com --password secure123
@@ -521,18 +464,19 @@ cli-anything-smartmoney login --email john@example.com --password secure123
 # View profile
 cli-anything-smartmoney profile
 
-# Create project
+# Add a transaction
+cli-anything-smartmoney transaction add \
+  --amount 1000000 \
+  --category OTHER \
+  --type INCOME \
+  --description "Monthly salary"
+
+# Create a savings project
 cli-anything-smartmoney project create \
   --name "New Car" \
   --target-amount 50000000 \
-  --deadline "2025-12-31"
-
-# Add transaction
-cli-anything-smartmoney transaction add \
-  --amount 1000000 \
-  --category "Salary" \
-  --type INCOME \
-  --description "Monthly salary"
+  --deadline "2027-06-30" \
+  --priority HIGH
 
 # Add contribution to project
 cli-anything-smartmoney project contribution add \
@@ -540,9 +484,8 @@ cli-anything-smartmoney project contribution add \
   --amount 500000
 
 # View analytics
-cli-anything-smartmoney transaction analytics --year 2024
+cli-anything-smartmoney transaction analytics --year 2026
 
 # Logout
 cli-anything-smartmoney logout
 ```
-
