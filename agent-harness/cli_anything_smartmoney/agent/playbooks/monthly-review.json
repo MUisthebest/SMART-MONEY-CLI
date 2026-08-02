@@ -1,0 +1,22 @@
+{
+  "name": "monthly-review",
+  "description": "Soát tháng: thu-chi, ngân sách, danh sách project — đầu vào chuẩn cho một phiên tư vấn.",
+  "params": {
+    "year":  {"required": true},
+    "month": {"required": true}
+  },
+  "steps": [
+    {"id": "setup", "action": "get_financial_setup",
+     "brainstorm": "Lấy income/savingPace làm mốc so sánh.",
+     "params": {}, "save_as": "setup", "on_error": "continue"},
+    {"id": "analytics", "action": "transaction_analytics",
+     "brainstorm": "Số thật của tháng — mọi nhận định dựa trên đây.",
+     "params": {"year": "${year}", "month": "${month}"}, "save_as": "analytics"},
+    {"id": "budgets", "action": "list_budgets",
+     "brainstorm": "Đối chiếu limit vs spent từng danh mục.",
+     "params": {"month": "${month}", "year": "${year}"}, "save_as": "budgets", "on_error": "continue"},
+    {"id": "projects", "action": "list_projects",
+     "brainstorm": "Cam kết dự án quyết định surplus khả dụng.",
+     "params": {}, "save_as": "projects"}
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "name": "full-health-check",
+  "description": "Tong kiem tra suc khoe tai chinh: thu thap profile + income + weekly summary + analytics thang + insights + suggestions + tien do project. Tat ca read-only, khong thay doi gi.",
+  "params": {
+    "month": {"default": null},
+    "year":  {"default": null}
+  },
+  "steps": [
+    {
+      "id": "profile",
+      "action": "get_profile",
+      "brainstorm": "Lay thong tin user (ten, email, role, rate, financialSetupCompleted) lam header cho report.",
+      "params": {},
+      "save_as": "profile"
+    },
+    {
+      "id": "setup",
+      "action": "get_financial_setup",
+      "brainstorm": "Doc income, savingPace, focusMode, interventionLevel, autoInvestSurplus. Day la 'cau hinh tai chinh' cua user.",
+      "params": {},
+      "save_as": "financial_setup"
+    },
+    {
+      "id": "weekly",
+      "action": "weekly_summary",
+      "brainstorm": "So sanh thu-chi tuan nay vs tuan truoc, chia theo category. Phat hien xu huong ngan han.",
+      "params": {},
+      "save_as": "weekly"
+    },
+    {
+      "id": "analytics",
+      "action": "transaction_analytics",
+      "brainstorm": "Thong ke chi tiet thang hien tai (hoac thang chi dinh): tong income, tong expense, ty le theo category, daily stats.",
+      "params": {"year": "${year}", "month": "${month}"},
+      "save_as": "analytics",
+      "on_error": "continue"
+    },
+    {
+      "id": "insights",
+      "action": "get_insights",
+      "brainstorm": "Canh bao deterministic: overspend anomaly, budget pace, category trend, savings capacity... Backend tu tinh, agent chi doc.",
+      "params": {},
+      "save_as": "insights"
+    },
+    {
+      "id": "suggestions",
+      "action": "list_suggestions",
+      "brainstorm": "Goi y dang cho xu ly (PENDING). Cho biet backend da 'nghi gi' ve tinh hinh user ma chua duoc phan hoi.",
+      "params": {"status": "PENDING"},
+      "save_as": "pending_suggestions"
+    },
+    {
+      "id": "projects",
+      "action": "list_projects",
+      "brainstorm": "Tien do tat ca project dang active: progressPercent, remaining, monthsLeft, paceStatus. Buoc cuoi cung, tao buc tranh toan canh.",
+      "params": {},
+      "save_as": "projects"
+    }
+  ]
+}

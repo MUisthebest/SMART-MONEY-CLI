@@ -1,0 +1,50 @@
+{
+  "name": "smart-budget",
+  "description": "Agent tu tinh va tao ngan sach thang moi: doc financial setup -> backend tinh plan deterministic tu income + lich su chi tieu -> kiem tra thang moi da co budget chua -> tao bulk budgets -> verify.",
+  "params": {
+    "month": {"required": true},
+    "year":  {"required": true}
+  },
+  "steps": [
+    {
+      "id": "setup",
+      "action": "get_financial_setup",
+      "brainstorm": "Doc income va savingPace de hieu muc thu nhap va phong cach tiet kiem cua user. Day la input cua buoc compute.",
+      "params": {},
+      "save_as": "setup"
+    },
+    {
+      "id": "existing_budgets",
+      "action": "list_budgets",
+      "brainstorm": "Kiem tra thang nay da co budget chua. Neu da co, buoc tao moi se bi backend tu choi (duplicate) - van on, on_error=continue.",
+      "params": {"month": "${month}", "year": "${year}"},
+      "save_as": "existing_budgets"
+    },
+    {
+      "id": "compute",
+      "action": "compute_budget_allocation",
+      "brainstorm": "Backend tu tinh plan budget theo income + profile traits + lich su giao dich. Deterministic, khong AI. Tra ve danh sach category + amountLimit.",
+      "params": {},
+      "save_as": "plan"
+    },
+    {
+      "id": "apply",
+      "action": "create_bulk_budgets",
+      "brainstorm": "Ap dung plan vua tinh: tao budget cho tat ca category trong mot luot. Neu thang da co budget thi backend tra failedItems cho cac category trung.",
+      "params": {
+        "budgets": "${plan.data.allocations}",
+        "month": "${month}",
+        "year": "${year}"
+      },
+      "save_as": "apply_result",
+      "on_error": "continue"
+    },
+    {
+      "id": "verify",
+      "action": "list_budgets",
+      "brainstorm": "Doc lai budget thang nay tu backend de xac minh da tao dung. So sanh voi plan o buoc compute.",
+      "params": {"month": "${month}", "year": "${year}"},
+      "save_as": "final_budgets"
+    }
+  ]
+}

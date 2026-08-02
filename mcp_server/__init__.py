@@ -1,0 +1,1 @@
+"""SmartMoney MCP Server package."""

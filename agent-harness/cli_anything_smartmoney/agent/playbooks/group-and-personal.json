@@ -1,0 +1,93 @@
+{
+  "name": "group-and-personal",
+  "description": "Tạo quỹ nhóm, mời thành viên, góp vào quỹ nhóm; rồi tạo quỹ cá nhân và đóng góp; cuối cùng đọc lại lịch sử cả hai để xác minh.",
+  "params": {
+    "group_name":       {"required": true},
+    "group_target":     {"required": true},
+    "group_deadline":   {"required": true},
+    "member_email":     {"required": true},
+    "group_amount":     {"default": 1000000},
+    "personal_name":    {"required": true},
+    "personal_target":  {"required": true},
+    "personal_deadline":{"required": true},
+    "personal_amount":  {"default": 500000},
+    "priority":         {"default": "MEDIUM"}
+  },
+  "steps": [
+    {
+      "id": "create_group",
+      "action": "create_project",
+      "brainstorm": "Tạo quỹ nhóm trước — đây là điểm neo để mời thành viên và nhận đóng góp chung.",
+      "params": {
+        "name": "${group_name}",
+        "target_amount": "${group_target}",
+        "deadline": "${group_deadline}",
+        "type": "GROUP",
+        "priority": "${priority}"
+      },
+      "save_as": "group_project",
+      "extract": {"group_id": "data.projectId"}
+    },
+    {
+      "id": "invite",
+      "action": "invite_project_member",
+      "brainstorm": "Mời thành viên vào quỹ nhóm bằng email (phải là tài khoản đã tồn tại).",
+      "params": {"project_id": "${group_id}", "email": "${member_email}"},
+      "on_error": "continue"
+    },
+    {
+      "id": "group_contribute",
+      "action": "add_project_contribution",
+      "brainstorm": "Chủ quỹ góp khoản đầu tiên vào quỹ nhóm để có dòng tiền khởi đầu.",
+      "params": {"project_id": "${group_id}", "amount": "${group_amount}", "note": "Gop khoi tao quy nhom"}
+    },
+    {
+      "id": "create_personal",
+      "action": "create_project",
+      "brainstorm": "Tạo quỹ cá nhân song song để minh hoạ chu trình tiết kiệm riêng.",
+      "params": {
+        "name": "${personal_name}",
+        "target_amount": "${personal_target}",
+        "deadline": "${personal_deadline}",
+        "type": "PERSONAL",
+        "priority": "${priority}"
+      },
+      "save_as": "personal_project",
+      "extract": {"personal_id": "data.projectId"}
+    },
+    {
+      "id": "personal_contribute",
+      "action": "add_project_contribution",
+      "brainstorm": "Đóng góp vào quỹ cá nhân ngay sau khi tạo.",
+      "params": {"project_id": "${personal_id}", "amount": "${personal_amount}", "note": "Gop dot dau quy ca nhan"}
+    },
+    {
+      "id": "group_history",
+      "action": "list_project_contributions",
+      "brainstorm": "Đọc lại lịch sử đóng góp quỹ nhóm từ backend để xác minh.",
+      "params": {"project_id": "${group_id}"},
+      "save_as": "group_history"
+    },
+    {
+      "id": "personal_history",
+      "action": "list_project_contributions",
+      "brainstorm": "Đọc lại lịch sử đóng góp quỹ cá nhân để xác minh.",
+      "params": {"project_id": "${personal_id}"},
+      "save_as": "personal_history"
+    },
+    {
+      "id": "group_detail",
+      "action": "get_project_detail",
+      "brainstorm": "Chốt trạng thái quỹ nhóm: tiến độ so với mục tiêu.",
+      "params": {"project_id": "${group_id}"},
+      "save_as": "group_detail"
+    },
+    {
+      "id": "personal_detail",
+      "action": "get_project_detail",
+      "brainstorm": "Chốt trạng thái quỹ cá nhân.",
+      "params": {"project_id": "${personal_id}"},
+      "save_as": "personal_detail"
+    }
+  ]
+}

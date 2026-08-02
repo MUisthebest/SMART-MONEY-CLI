@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cli-anything-smartmoney"
+version = "0.2.0"
+description = "SmartMoney CLI and MCP server — personal-finance agent harness."
+requires-python = ">=3.10"
+readme = { file = "README.md", content-type = "text/markdown" }
+license = { text = "Proprietary" }
+authors = [{ name = "SmartMoney Team" }]
+dependencies = [
+    "click>=8.0.0",
+    "requests>=2.28.0",
+    "python-dotenv>=0.19.0",
+    "mcp>=0.1.0",
+    "fastmcp>=0.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.1",
+]
+
+[project.scripts]
+cli-anything-smartmoney = "cli_anything_smartmoney.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "agent-harness" }
+
+[tool.setuptools.packages.find]
+where = ["agent-harness"]
+include = ["cli_anything_smartmoney*"]
+
+[tool.setuptools.package-data]
+"cli_anything_smartmoney.investment.rules" = ["*.md", "*.json"]
+"cli_anything_smartmoney.agent.playbooks" = ["*.json"]
+
+# ─── Test config ────────────────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["agent-harness", "."]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers"
+
+# ─── Lint config ────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]  # line-length handled by formatter; docstrings often go over
+
+[tool.ruff.lint.per-file-ignores]
+"mcp_server/core/persona.py" = ["E501"]  # persona text is one long string literal

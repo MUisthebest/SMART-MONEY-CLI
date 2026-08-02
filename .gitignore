@@ -1,0 +1,49 @@
+# ─── Python ─────────────────────────────────────────────────────────────────
+**/__pycache__/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# ─── Packaging ──────────────────────────────────────────────────────────────
+build/
+dist/
+*.egg
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# ─── Virtual envs ───────────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+.env
+.env.local
+.env.*.local
+
+# ─── Test / coverage ────────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+.mypy_cache/
+.ruff_cache/
+
+# ─── IDE / OS ───────────────────────────────────────────────────────────────
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# ─── SmartMoney-specific ────────────────────────────────────────────────────
+# Local user state — never commit tokens or the local investment profile
+.smartmoney/
+credentials.json
+smartmoney_runs/
+.env
+
+#Agent
+.claude

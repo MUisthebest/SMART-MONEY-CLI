@@ -1,0 +1,86 @@
+{
+  "name": "adaptive-review",
+  "description": "Agent tự chạy Adaptive Engine: quét bối cảnh (insights + projects) → trigger sweep + project-health → đọc suggestion vừa sinh → tự accept nếu là loại đóng góp dự án; tất cả bước ghi có thể xem lại từ backend để xác minh.",
+  "params": {
+    "as_of": {
+      "default": null
+    },
+    "auto_accept_types": {
+      "default": "CONTRIBUTE_TO_PROJECT,INCREASE_CONTRIBUTION"
+    },
+    "max_accept": {
+      "default": 3
+    }
+  },
+  "steps": [
+    {
+      "id": "insights",
+      "action": "get_insights",
+      "brainstorm": "Đọc insight deterministic tháng hiện tại để có bức tranh 'user đang ở đâu'. Không sửa gì.",
+      "params": {
+        "as_of": "${as_of}"
+      },
+      "save_as": "insights",
+      "on_error": "continue"
+    },
+    {
+      "id": "projects_before",
+      "action": "list_projects",
+      "brainstorm": "Snapshot project trước khi trigger — để so sánh trạng thái sau khi accept suggestion.",
+      "params": {},
+      "save_as": "projects_before"
+    },
+    {
+      "id": "trigger_sweep",
+      "action": "run_adaptive_sweep",
+      "brainstorm": "Trigger month-end sweep on demand. Backend sẽ đánh giá headroom và (nếu đủ điều kiện) sinh CONTRIBUTE_TO_PROJECT suggestion.",
+      "params": {
+        "as_of": "${as_of}"
+      }
+    },
+    {
+      "id": "trigger_health",
+      "action": "run_adaptive_project_health",
+      "brainstorm": "Trigger project-health check. Backend đối chiếu pace từng project với deadline; project off-track sẽ sinh INCREASE_CONTRIBUTION suggestion.",
+      "params": {
+        "as_of": "${as_of}"
+      }
+    },
+    {
+      "id": "pending",
+      "action": "list_suggestions",
+      "brainstorm": "Đọc lại suggestion đang PENDING từ backend — không tin response của bước trigger, vì dedup/cooldown có thể đã lọc bớt.",
+      "params": {
+        "status": "PENDING"
+      },
+      "save_as": "pending_suggestions"
+    },
+    {
+      "id": "accept_first",
+      "action": "respond_to_suggestion",
+      "brainstorm": "Tự accept suggestion đầu tiên trong danh sách PENDING (chính sách của agent: tin backend đã filter kỹ). Nếu không có suggestion nào, bước này lỗi với on_error=continue để playbook đi tiếp.",
+      "params": {
+        "suggestion_id": "${pending_suggestions.data.0.id}",
+        "accept": true
+      },
+      "on_error": "continue",
+      "save_as": "accepted"
+    },
+    {
+      "id": "accepted_list",
+      "action": "list_suggestions",
+      "brainstorm": "Đọc danh sách suggestion ACCEPTED để xác minh backend đã ghi nhận và đã chạy action tương ứng (idempotent).",
+      "params": {
+        "status": "ACCEPTED"
+      },
+      "save_as": "accepted_suggestions"
+    },
+    {
+      "id": "projects_after",
+      "action": "list_projects",
+      "brainstorm": "Snapshot project sau khi accept — so với projects_before sẽ thấy hiệu ứng của action (ví dụ totalContributed tăng nếu suggestion là CONTRIBUTE_TO_PROJECT).",
+      "params": {},
+      "save_as": "projects_after"
+    }
+  ]
+}

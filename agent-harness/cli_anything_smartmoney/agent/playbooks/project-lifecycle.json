@@ -1,0 +1,56 @@
+{
+  "name": "project-lifecycle",
+  "description": "Tạo project cá nhân, đóng quỹ lần đầu, rồi xem lại lịch sử đóng góp và chi tiết dự án.",
+  "params": {
+    "name":     {"required": true},
+    "target":   {"required": true},
+    "deadline": {"required": true},
+    "amount":   {"default": 500000},
+    "priority": {"default": "MEDIUM"},
+    "note":     {"default": "Đóng quỹ khởi tạo qua agent CLI"}
+  },
+  "steps": [
+    {
+      "id": "create",
+      "action": "create_project",
+      "brainstorm": "Project là điểm neo của chu trình tiết kiệm — tạo trước để mọi contribution sau có đích đến.",
+      "params": {
+        "name": "${name}",
+        "target_amount": "${target}",
+        "deadline": "${deadline}",
+        "type": "PERSONAL",
+        "priority": "${priority}"
+      },
+      "save_as": "project",
+      "extract": {"project_id": "data.projectId"}
+    },
+    {
+      "id": "contribute",
+      "action": "add_project_contribution",
+      "brainstorm": "Đóng quỹ ngay sau khi tạo để chu trình có dòng tiền đầu tiên; id lấy từ bước create.",
+      "params": {"project_id": "${project_id}", "amount": "${amount}", "note": "${note}"}
+    },
+    {
+      "id": "history",
+      "action": "list_project_contributions",
+      "brainstorm": "Đọc lại lịch sử từ backend để xác minh contribution — không tin response của bước trước.",
+      "params": {"project_id": "${project_id}"},
+      "save_as": "history"
+    },
+    {
+      "id": "summary",
+      "action": "project_contribution_summary",
+      "brainstorm": "Tổng hợp theo người đóng cho báo cáo.",
+      "params": {"project_id": "${project_id}"},
+      "save_as": "summary",
+      "on_error": "continue"
+    },
+    {
+      "id": "detail",
+      "action": "get_project_detail",
+      "brainstorm": "Chốt trạng thái cuối: tiến độ so với target.",
+      "params": {"project_id": "${project_id}"},
+      "save_as": "detail"
+    }
+  ]
+}

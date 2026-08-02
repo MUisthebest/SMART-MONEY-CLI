@@ -1,0 +1,18 @@
+{
+  "name": "log-expense",
+  "description": "Ghi một khoản chi rồi đọc lại 5 giao dịch gần nhất để xác minh.",
+  "params": {
+    "amount":      {"required": true},
+    "category":    {"required": true},
+    "description": {"default": "Ghi qua agent CLI"}
+  },
+  "steps": [
+    {"id": "log", "action": "create_transaction",
+     "brainstorm": "Ghi chi tiêu với category thuộc whitelist validators.",
+     "params": {"amount": "${amount}", "category": "${category}",
+                "transaction_type": "EXPENSE", "description": "${description}"}},
+    {"id": "verify", "action": "list_transactions",
+     "brainstorm": "Đọc lại từ backend để xác minh bản ghi.",
+     "params": {"page": 0, "size": 5}, "save_as": "recent"}
+  ]
+}
