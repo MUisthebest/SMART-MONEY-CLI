@@ -10,7 +10,9 @@ strictly per the playbook — no server-side evaluation engine.
 from datetime import date
 
 from cli_anything_smartmoney.aggregator import build_snapshot
-from cli_anything_smartmoney.investment.playbook import load_playbook, load_catalog
+from cli_anything_smartmoney.investment.playbook import (
+    load_playbook, load_catalog, market_research_brief,
+)
 from cli_anything_smartmoney.investment import profile_storage
 
 from ..core import mcp, run, api
@@ -20,13 +22,22 @@ from ..core import mcp, run, api
 async def get_investment_playbook() -> dict:
     """
     Load the FULL rule bundle for investment advising: system rules (hard
-    constraints + mandatory B1→B5 workflow), risk-scoring rubric, recommendation
-    rules (gates, filtering, allocation), and the curated channel catalog.
+    constraints + mandatory B1→B7 workflow), risk-scoring rubric, recommendation
+    rules (gates, filtering, allocation, required reply structure), and the
+    curated channel catalog.
 
     Call this ONCE at the start of any investment conversation and follow the
-    rules exactly. You must NOT recommend any channel outside the returned
-    catalog, must NOT promise returns, and every number you cite must come from
-    get_financial_snapshot / get_investment_profile — never estimated.
+    rules exactly. Two separate sourcing rules apply:
+    - PERSONAL figures (income, surplus, expenses) come only from
+      get_financial_snapshot / get_investment_profile — never estimated.
+    - MARKET figures (deposit rates, fund NAV/performance, gold prices) come only
+      from live web search via get_market_research_brief — never from memory and
+      never from the catalog's expected_return fields, which are internal
+      filtering bands, not quotable rates.
+
+    The catalog is closed at the CHANNEL-TYPE level but you MUST name specific
+    products inside each type (bank + tenor + rate, fund code, ETF ticker, gold
+    brand). Answers that only name a channel type are non-compliant.
     """
     def _do():
         return {"success": True, **load_playbook(include_catalog=True)}
@@ -36,15 +47,22 @@ async def get_investment_playbook() -> dict:
 @mcp.tool()
 async def get_financial_snapshot(months_back: int = 6, include_raw: bool = False) -> dict:
     """
-    Fetch the user's COMPLETE financial picture in one call: income, financial
-    profile, budgets & analytics per month (trailing window), active projects
-    with pace facts, plus derived numbers the advisor rules need
-    (investable_surplus, recurring_monthly_estimate, income_cv,
-    months_expense_gt_income, nearest_project_deadline_months, ...).
+    Fetch the user's COMPLETE financial picture in one call: financial profile,
+    budgets & analytics per month (trailing window), active projects with pace
+    facts, plus derived numbers the advisor rules need.
 
-    Use the `derived` block as-is — do not recompute or "correct" any figure.
-    include_raw=True additionally returns raw transactions (large; avoid unless
-    the user asks about specific transactions).
+    Income is DERIVED FROM REAL TRANSACTIONS, never declared by the user — the
+    `derived` block carries monthly_income_basis, income_source
+    (transactions | declared_fallback | none), avg_monthly_income,
+    avg_monthly_expense, investable_surplus, surplus_vs_plan, surplus_vs_actual,
+    surplus_confidence (HIGH|MEDIUM|LOW|NONE), income_cv,
+    months_expense_gt_income, nearest_project_deadline_months.
+
+    Use the `derived` block as-is — do not recompute or "correct" any figure, and
+    NEVER ask the user to type in a salary / net income / usable income figure.
+    If income_source is "none", say the user hasn't logged income transactions yet
+    and invite them to log some. include_raw=True additionally returns raw
+    transactions (large; avoid unless the user asks about specific transactions).
     """
     def _do():
         snap = build_snapshot(
@@ -118,14 +136,45 @@ async def update_investment_profile(
 @mcp.tool()
 async def list_investment_channels() -> dict:
     """
-    The curated, closed catalog of investment channels (licensed/verified VN
-    channels only, with reference return ranges, risk levels, min amounts,
-    lock periods, liquidity). This list is the ONLY universe you may recommend
-    from. Filtering/allocation logic lives in the playbook recommendation
-    rules — apply them yourself against snapshot + profile facts.
+    The curated catalog of investment CHANNEL TYPES (licensed/verified VN
+    channels only, with risk levels, min amounts, lock periods, liquidity, and a
+    per-channel `research` block). This list is the only universe of channel
+    types you may recommend from.
+
+    `expected_return_min/max` are internal historical bands used ONLY to match a
+    channel to the user's risk band — never quote them to the user as a rate.
+    The rate/yield/price you show must come from live web search; call
+    get_market_research_brief for the exact queries. Filtering/allocation logic
+    lives in the playbook recommendation rules.
     """
     def _do():
         return {"success": True, **load_catalog()}
+    return await run(_do)
+
+
+@mcp.tool()
+async def get_market_research_brief(channel_ids: list = None) -> dict:
+    """
+    The mandatory bridge from "channel type" to "named product with a live
+    number" (playbook step B5). Call it AFTER you have picked 2-3 channel types,
+    passing their ids (e.g. ["BANK_DEPOSIT_12M", "BOND_FUND", "GOLD_SJC"]);
+    omit channel_ids to get briefs for every channel that requires research.
+
+    Returns, per channel: ready-to-run web `search_queries` already stamped with
+    today's date, `must_report` (the data points your reply must state),
+    `compare_at_least` (how many providers/products to compare), a
+    `candidates_to_verify` starting list, and `how_to_start` steps. Plus a
+    `policy` block with trusted sources, the citation format, and what to do when
+    a search turns up nothing.
+
+    You MUST actually run these searches before recommending. `candidates_to_verify`
+    is a search starting point, NOT a whitelist and NOT confirmation a product
+    still exists — only name a product after a search confirms its current figure.
+    If you cannot find current data for a channel, drop that channel and say why;
+    never substitute a remembered rate or the catalog's expected_return.
+    """
+    def _do():
+        return {"success": True, **market_research_brief(channel_ids)}
     return await run(_do)
 
 

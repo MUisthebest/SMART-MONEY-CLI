@@ -198,16 +198,20 @@ class BudgetValidator:
     @staticmethod
     def over_allocation_warning(
         budgets: list[dict],
-        usable_income: int | None,
+        monthly_income: float | None,
     ) -> str | None:
-        """Returns a warning string if total allocation exceeds usable_income, else None."""
-        if not usable_income or usable_income <= 0:
+        """
+        Warn if total allocation exceeds monthly income, else None.
+        monthly_income comes from real INCOME transactions (see
+        aggregator.monthly_income_estimate) — not a declared figure.
+        """
+        if not monthly_income or monthly_income <= 0:
             return None
         total = sum(b.get("amountLimit", 0) for b in budgets)
-        if total > usable_income:
+        if total > monthly_income:
             return (
                 f"⚠️  Total allocation ({total:,}) exceeds "
-                f"usable income ({usable_income:,}). "
+                f"average monthly income ({round(monthly_income):,}). "
                 "Budget saved but you may overspend."
             )
         return None
@@ -265,17 +269,10 @@ class ProjectValidator:
         valid_priorities = {"LOW", "MEDIUM", "HIGH"}
         if priority not in valid_priorities:
             return False, f"❌ Invalid priority. Use: {', '.join(valid_priorities)}"
+        # netIncome/usableIncome are no longer required to create a project —
+        # income is derived from real transactions (aggregator._income_basis).
+        # Only the currency of a legacy record still has to match.
         if user_income:
-            if not user_income.get("netIncome") or not user_income.get("usableIncome"):
-                return False, (
-                    "⚠️  NOTICE: You must set net_income and usable_income before creating a project.\n"
-                    "   Try: smartmoney income set --net-income 10000000 --usable-income 5000000"
-                )
-            if user_income.get("usableIncome", 0) <= 0:
-                return False, (
-                    "⚠️  NOTICE: usable_income must be > 0 to create projects.\n"
-                    "   Try: smartmoney income set --net-income 10000000 --usable-income 5000000"
-                )
             if user_income.get("currency") and user_income["currency"] != currency:
                 return False, (
                     f"❌ Project currency ('{currency}') must match your user income currency "
@@ -310,8 +307,8 @@ class ProjectValidator:
             suggestions.append("🔄 Update an existing project: smartmoney project update --id <id> --priority LOW")
             suggestions.append("✅ Complete a project: smartmoney project update --id <id> --status COMPLETED")
         if "income" in str(project_data).lower():
-            suggestions.append("💰 Set your income: smartmoney income set --net-income <amount> --usable-income <amount>")
-            suggestions.append("📊 Check income: smartmoney income show")
+            suggestions.append("💰 Income is read from your transactions — log them: smartmoney transaction create ...")
+            suggestions.append("📊 Check what was detected: smartmoney transaction analytics")
         if "priority" in str(project_data).lower():
             suggestions.append("📌 View existing priorities: smartmoney project list")
             suggestions.append("🔀 Try different priority: LOW, MEDIUM, or HIGH")

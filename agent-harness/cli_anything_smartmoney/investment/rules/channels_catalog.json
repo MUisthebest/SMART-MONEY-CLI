@@ -1,7 +1,24 @@
 {
-  "version": 1,
-  "updated": "2026-07-31",
-  "note": "Catalog đóng — chỉ sửa qua PR. expected_return là khoảng THAM KHẢO (%/năm), không phải cam kết. verified_source: căn cứ cấp phép/giám sát tại VN.",
+  "version": 2,
+  "updated": "2026-08-04",
+  "note": "Catalog đóng ở cấp LOẠI KÊNH — chỉ sửa qua PR. Nhưng SẢN PHẨM CỤ THỂ trong mỗi loại kênh (tên ngân hàng + gói + lãi suất, mã chứng chỉ quỹ, mã ETF, thương hiệu vàng) BẮT BUỘC lấy từ web search tại thời điểm tư vấn — xem research_policy. expected_return_min/max chỉ là khoảng THAM KHẢO lịch sử để lọc kênh theo khẩu vị rủi ro; KHÔNG được trích cho user như lãi suất hiện hành.",
+  "research_policy": {
+    "rule": "Mỗi kênh được đề xuất phải kèm ÍT NHẤT MỘT sản phẩm cụ thể có tên riêng, con số hiện hành, nguồn và ngày cập nhật. Không được trả lời chỉ bằng tên loại kênh.",
+    "freshness_days": 30,
+    "citation_format": "(nguồn: <tên nguồn>, cập nhật <YYYY-MM-DD>)",
+    "trusted_sources": [
+      "Website chính thức của ngân hàng / công ty quản lý quỹ",
+      "fmarket.vn (biểu phí + NAV quỹ mở)",
+      "sbv.gov.vn (NHNN), ssc.gov.vn (UBCKNN)",
+      "hsx.vn / hnx.vn (giá, NAV ETF)",
+      "cafef.vn, vietstock.vn, vneconomy.vn (bảng so sánh lãi suất)",
+      "sjc.com.vn, pnj.com.vn, doji.vn (giá vàng)"
+    ],
+    "on_conflict": "Nếu các nguồn lệch nhau, ưu tiên nguồn chính thức của tổ chức phát hành và nói rõ khoảng dao động.",
+    "on_search_failure": "Nếu không tìm được số liệu hiện hành cho một kênh, NÓI RÕ 'chưa tra được lãi suất hiện hành cho kênh này' và đề xuất kênh khác — TUYỆT ĐỐI không lấy expected_return trong catalog ra thay thế.",
+    "candidates_disclaimer": "Danh sách `candidates` chỉ là gợi ý điểm xuất phát để tra cứu, KHÔNG phải whitelist và KHÔNG phải xác nhận sản phẩm còn hiệu lực. Chỉ được nêu tên sản phẩm sau khi search xác nhận nó đang tồn tại và có số liệu.",
+    "never_name": "Không bao giờ khuyến nghị mã cổ phiếu riêng lẻ, coin, phái sinh, forex, hay sản phẩm đòn bẩy — kể cả khi user hỏi thẳng. Quỹ mở/ETF là mức chi tiết tối đa cho phần cổ phiếu."
+  },
   "channels": [
     {
       "id": "EMERGENCY_FUND",
@@ -14,7 +31,16 @@
       "lock_period_months": 0,
       "liquidity": "T+0",
       "verified_source": "internal",
-      "active": true
+      "active": true,
+      "research": {
+        "required": false,
+        "note": "Kênh nội bộ SmartMoney — không cần web search. Nếu quỹ khẩn cấp đã đủ 3 tháng chi tiêu, gợi ý chuyển phần dư sang tiền gửi không kỳ hạn/MMF để không mất lãi.",
+        "how_to_start": [
+          "Tạo saving project 'Quỹ khẩn cấp' trong SmartMoney với mục tiêu = 3 × chi tiêu trung bình tháng",
+          "Đặt góp định kỳ hàng tháng bằng số tiền đã thống nhất",
+          "Giữ tiền ở tài khoản thanh toán hoặc MMF để rút được ngay khi cần"
+        ]
+      }
     },
     {
       "id": "BANK_DEPOSIT_6M",
@@ -27,7 +53,35 @@
       "lock_period_months": 6,
       "liquidity": "locked",
       "verified_source": "NHNN (bảo hiểm tiền gửi DIV)",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "lãi suất tiết kiệm kỳ hạn 6 tháng {month_year}",
+          "so sánh lãi suất huy động ngân hàng 6 tháng {month_year}",
+          "lãi suất tiết kiệm online 6 tháng ngân hàng nào cao nhất {year}"
+        ],
+        "must_report": [
+          "tên ngân hàng",
+          "kỳ hạn",
+          "lãi suất %/năm (nói rõ online hay tại quầy)",
+          "số tiền gửi tối thiểu",
+          "điều kiện ưu đãi nếu có (số dư lớn, khách hàng mới, gói ưu đãi)",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 3,
+        "candidates": [
+          "Techcombank", "VPBank", "MB Bank", "ACB", "VIB", "TPBank",
+          "HDBank", "SHB", "Nam A Bank", "OCB",
+          "Vietcombank", "BIDV", "VietinBank", "Agribank"
+        ],
+        "how_to_start": [
+          "Mở app ngân hàng đã chọn (hoặc ra chi nhánh nếu chưa có tài khoản)",
+          "Chọn 'Gửi tiết kiệm' → kỳ hạn 6 tháng → thường lãi suất online cao hơn tại quầy",
+          "Nhập số tiền đã thống nhất, chọn hình thức đáo hạn 'tự động tái tục cả gốc lẫn lãi'",
+          "Khi đáo hạn, ghi nhận gốc + lãi vào SmartMoney như một giao dịch INCOME"
+        ]
+      }
     },
     {
       "id": "BANK_DEPOSIT_12M",
@@ -40,7 +94,35 @@
       "lock_period_months": 12,
       "liquidity": "locked",
       "verified_source": "NHNN (bảo hiểm tiền gửi DIV)",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "lãi suất tiết kiệm kỳ hạn 12 tháng {month_year}",
+          "bảng lãi suất huy động 12 tháng các ngân hàng {month_year}",
+          "lãi suất tiết kiệm 12 tháng cao nhất {year} điều kiện"
+        ],
+        "must_report": [
+          "tên ngân hàng",
+          "kỳ hạn",
+          "lãi suất %/năm (online / tại quầy)",
+          "số tiền gửi tối thiểu",
+          "điều kiện ưu đãi nếu có",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 3,
+        "candidates": [
+          "Techcombank", "VPBank", "MB Bank", "ACB", "VIB", "TPBank",
+          "HDBank", "SHB", "Nam A Bank", "OCB",
+          "Vietcombank", "BIDV", "VietinBank", "Agribank"
+        ],
+        "how_to_start": [
+          "Mở app ngân hàng đã chọn → 'Gửi tiết kiệm' → kỳ hạn 12 tháng",
+          "So sánh lãi suất online vs tại quầy trước khi xác nhận",
+          "Nhập số tiền, chọn tái tục tự động cả gốc lẫn lãi",
+          "Ghi lại ngày đáo hạn để so sánh lại lãi suất thị trường trước khi tái tục"
+        ]
+      }
     },
     {
       "id": "GOV_BOND",
@@ -53,7 +135,30 @@
       "lock_period_months": 12,
       "liquidity": "T+n",
       "verified_source": "Kho bạc Nhà nước / HNX",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "lợi suất trái phiếu chính phủ Việt Nam kỳ hạn 1 năm {month_year}",
+          "kết quả đấu thầu trái phiếu chính phủ HNX {month_year}",
+          "quỹ trái phiếu chính phủ mua lẻ cho nhà đầu tư cá nhân {year}"
+        ],
+        "must_report": [
+          "kỳ hạn",
+          "lợi suất %/năm gần nhất",
+          "cách nhà đầu tư cá nhân tiếp cận (qua công ty chứng khoán hoặc quỹ TPCP)",
+          "số tiền tối thiểu",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 1,
+        "candidates": ["Kho bạc Nhà nước", "HNX", "công ty chứng khoán có phân phối TPCP"],
+        "how_to_start": [
+          "Mở tài khoản tại công ty chứng khoán có phân phối trái phiếu chính phủ",
+          "Hỏi bộ phận trái phiếu về lô tối thiểu và lợi suất đang chào",
+          "Cân nhắc quỹ mở trái phiếu nếu số tiền chưa đủ lô tối thiểu",
+          "Lưu ý thanh khoản: bán trước hạn phải qua thị trường thứ cấp, giá có thể lệch"
+        ]
+      }
     },
     {
       "id": "MMF_FUND",
@@ -66,7 +171,31 @@
       "lock_period_months": 0,
       "liquidity": "T+1",
       "verified_source": "UBCKNN (quỹ mở được cấp phép)",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "quỹ thị trường tiền tệ Việt Nam hiệu suất {year} fmarket",
+          "quỹ mở thị trường tiền tệ lợi nhuận 12 tháng {month_year}",
+          "so sánh quỹ tiền tệ vs tiết kiệm ngân hàng {year}"
+        ],
+        "must_report": [
+          "mã quỹ + tên đầy đủ",
+          "công ty quản lý quỹ",
+          "hiệu suất 12 tháng gần nhất hoặc YTD (%)",
+          "phí quản lý + phí mua/bán",
+          "số tiền đầu tư tối thiểu",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 2,
+        "candidates": ["quỹ MMF niêm yết trên fmarket.vn", "Techcom Capital", "VinaCapital", "SSIAM", "Dragon Capital", "VCBF"],
+        "how_to_start": [
+          "Đăng ký tài khoản trên fmarket.vn hoặc app của công ty quản lý quỹ",
+          "eKYC bằng CCCD gắn chip + liên kết tài khoản ngân hàng",
+          "Chọn quỹ MMF đã thống nhất, đặt lệnh mua từ mức tối thiểu",
+          "Rút bất kỳ lúc nào, tiền về T+1 đến T+2 — hợp làm nơi để quỹ khẩn cấp"
+        ]
+      }
     },
     {
       "id": "BOND_FUND",
@@ -79,7 +208,32 @@
       "lock_period_months": 0,
       "liquidity": "T+2",
       "verified_source": "UBCKNN",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "hiệu suất quỹ trái phiếu mở {year} fmarket so sánh",
+          "TCBF NAV hiệu suất {month_year}",
+          "quỹ trái phiếu lợi nhuận 12 tháng phí quản lý {year}"
+        ],
+        "must_report": [
+          "mã quỹ + tên đầy đủ",
+          "công ty quản lý quỹ",
+          "hiệu suất 12 tháng / YTD (%)",
+          "phí quản lý + phí bán lại theo thời gian nắm giữ",
+          "số tiền đầu tư tối thiểu",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 2,
+        "candidates": ["TCBF", "VFF", "DCBF", "SSIBF", "VCBF-FIF", "MBBond", "BVBF"],
+        "how_to_start": [
+          "Đăng ký tài khoản fmarket.vn (phân phối nhiều quỹ, tiện so sánh) hoặc app công ty quỹ",
+          "eKYC bằng CCCD gắn chip + liên kết tài khoản ngân hàng",
+          "Đặt lệnh mua chứng chỉ quỹ — lệnh khớp theo phiên, thường 1-2 phiên/tuần",
+          "Kiểm tra phí bán lại: nhiều quỹ miễn phí sau 12-24 tháng nắm giữ",
+          "Khi bán, tiền về T+2 đến T+5 — ghi nhận vào SmartMoney như INCOME"
+        ]
+      }
     },
     {
       "id": "BALANCED_FUND",
@@ -92,7 +246,32 @@
       "lock_period_months": 0,
       "liquidity": "T+2",
       "verified_source": "UBCKNN",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "quỹ cân bằng Việt Nam hiệu suất {year} so sánh fmarket",
+          "VCBF-TBF hiệu suất NAV {month_year}",
+          "quỹ mở cân bằng cổ phiếu trái phiếu lợi nhuận 3 năm {year}"
+        ],
+        "must_report": [
+          "mã quỹ + tên đầy đủ",
+          "công ty quản lý quỹ",
+          "tỷ trọng cổ phiếu/trái phiếu",
+          "hiệu suất YTD và 3 năm (%)",
+          "phí quản lý",
+          "số tiền đầu tư tối thiểu",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 2,
+        "candidates": ["VCBF-TBF", "DCDS", "MAFBAL", "BVFED", "VIBF"],
+        "how_to_start": [
+          "Đăng ký tài khoản fmarket.vn hoặc app công ty quản lý quỹ",
+          "eKYC bằng CCCD gắn chip + liên kết tài khoản ngân hàng",
+          "Đặt lệnh mua định kỳ hàng tháng (DCA) thay vì mua một lần",
+          "Xem lại hiệu suất mỗi 6 tháng — không phản ứng theo biến động tuần"
+        ]
+      }
     },
     {
       "id": "EQUITY_FUND",
@@ -105,7 +284,33 @@
       "lock_period_months": 0,
       "liquidity": "T+2",
       "verified_source": "UBCKNN / HOSE",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "E1VFVN30 giá NAV hiệu suất {month_year}",
+          "FUEVFVND VNDiamond ETF hiệu suất {year}",
+          "quỹ mở cổ phiếu Việt Nam hiệu suất YTD {year} fmarket",
+          "VN-Index diễn biến {month_year}"
+        ],
+        "must_report": [
+          "mã quỹ/ETF + tên đầy đủ",
+          "chỉ số tham chiếu (với ETF) hoặc chiến lược (với quỹ mở)",
+          "hiệu suất YTD và 3 năm (%)",
+          "phí quản lý",
+          "số tiền đầu tư tối thiểu (ETF: 1 lô = 100 chứng chỉ quỹ)",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 2,
+        "candidates": ["E1VFVN30", "FUEVFVND", "FUESSVFL", "FUEVN100", "VESAF", "VEOF", "SSI-SCA", "DCDS"],
+        "how_to_start": [
+          "ETF: mở tài khoản chứng khoán (TCBS, VNDirect, SSI, VPS, MBS) → eKYC bằng CCCD → nạp tiền → đặt lệnh mua mã ETF trên HOSE",
+          "Quỹ mở cổ phiếu: mua qua fmarket.vn hoặc app công ty quỹ, không cần tài khoản chứng khoán",
+          "Chia nhỏ mua đều hàng tháng (DCA) — không dồn một lần",
+          "Chỉ dùng tiền chưa cần đến trong ít nhất 3 năm",
+          "LƯU Ý: chỉ đề xuất quỹ/ETF — không bao giờ khuyến nghị mã cổ phiếu riêng lẻ"
+        ]
+      }
     },
     {
       "id": "GOLD_SJC",
@@ -118,7 +323,30 @@
       "lock_period_months": 0,
       "liquidity": "T+0",
       "verified_source": "NHNN (kênh truyền thống, biến động giá)",
-      "active": true
+      "active": true,
+      "research": {
+        "required": true,
+        "search_queries": [
+          "giá vàng SJC hôm nay mua vào bán ra",
+          "giá vàng nhẫn 9999 PNJ DOJI {month_year}",
+          "giá vàng diễn biến 1 năm qua {year}"
+        ],
+        "must_report": [
+          "loại vàng (miếng SJC hay nhẫn trơn 9999)",
+          "giá mua vào và giá bán ra hiện tại",
+          "chênh lệch mua-bán (spread) — chi phí thực khi vào/ra",
+          "xu hướng so với 1-3 tháng trước",
+          "nguồn + ngày cập nhật"
+        ],
+        "compare_at_least": 2,
+        "candidates": ["SJC", "PNJ", "DOJI", "Bảo Tín Minh Châu"],
+        "how_to_start": [
+          "Mua tại cửa hàng chính hãng (SJC/PNJ/DOJI/BTMC) — giữ hoá đơn, quan trọng khi bán lại",
+          "Vàng nhẫn 9999 thường có spread hẹp hơn vàng miếng SJC — hợp tích luỹ dần",
+          "Nêu rõ spread cho user: mua-bán chênh lệch lớn nghĩa là phải tăng giá bao nhiêu % mới hoà vốn",
+          "Bảo quản: két tại nhà hoặc dịch vụ giữ hộ của ngân hàng"
+        ]
+      }
     }
   ]
 }

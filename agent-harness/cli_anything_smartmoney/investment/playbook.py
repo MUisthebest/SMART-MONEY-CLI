@@ -18,6 +18,7 @@ Files (cùng thư mục ./rules):
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 
 _RULES_DIR = Path(__file__).resolve().parent / "rules"
@@ -40,12 +41,61 @@ def load_catalog() -> dict:
     return raw
 
 
+def market_research_brief(channel_ids: list[str] | None = None) -> dict:
+    """
+    Truy vấn web CỤ THỂ cần chạy để biến "loại kênh" thành "sản phẩm đích danh".
+
+    Placeholder {year} / {month_year} / {today} được điền bằng ngày hôm nay ở
+    phía Python — không để model tự đoán thời điểm, vì đó chính là chỗ hay sinh
+    ra số liệu cũ.
+    """
+    today = date.today()
+    subs = {
+        "year": str(today.year),
+        "month_year": f"tháng {today.month}/{today.year}",
+        "today": today.isoformat(),
+    }
+
+    catalog = load_catalog()
+    wanted = {c.strip().upper() for c in channel_ids} if channel_ids else None
+
+    briefs, unknown = [], []
+    if wanted:
+        known = {c["id"] for c in catalog["channels"]}
+        unknown = sorted(wanted - known)
+
+    for channel in catalog["channels"]:
+        if wanted and channel["id"] not in wanted:
+            continue
+        research = channel.get("research") or {}
+        if not research.get("required"):
+            continue
+        briefs.append({
+            "channel_id": channel["id"],
+            "channel_name": channel["name"],
+            "min_amount": channel["min_amount"],
+            "lock_period_months": channel["lock_period_months"],
+            "search_queries": [q.format(**subs) for q in research.get("search_queries", [])],
+            "must_report": research.get("must_report", []),
+            "compare_at_least": research.get("compare_at_least", 1),
+            "candidates_to_verify": research.get("candidates", []),
+            "how_to_start": research.get("how_to_start", []),
+        })
+
+    return {
+        "as_of": subs["today"],
+        "policy": catalog.get("research_policy", {}),
+        "briefs": briefs,
+        "unknown_channel_ids": unknown,
+    }
+
+
 def load_playbook(include_catalog: bool = True) -> dict:
     """
     Full rule bundle for the advisor session. Claude nên gọi 1 lần đầu phiên
     tư vấn và giữ trong context; các tool khác chỉ cấp dữ liệu.
     """
-    playbook = {"version": 1}
+    playbook = {"version": 2}
     for key, fname in _FILES.items():
         playbook[key] = _read(fname)
     if include_catalog:

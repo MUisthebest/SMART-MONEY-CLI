@@ -1,9 +1,12 @@
 """
 User income tools — /api/v1/user-income/me.
 
-Fields: netIncome (int>=0), usableIncome (int>=0), currency (max 10),
-        calculationNote (max 255), autoInvestSurplus (bool).
-safeSpending is computed by backend (not sent by client).
+DEPRECATED as an input path. Users no longer declare netIncome / usableIncome:
+income is derived from real INCOME transactions by aggregator._income_basis().
+Only the read tool stays registered with MCP (legacy accounts may still hold a
+record). create/update/delete remain as plain functions — reachable from the
+`smartmoney income` CLI commands — but are NOT exposed to the model, so it can
+never ask the user to type these numbers in.
 """
 
 from cli_anything_smartmoney.validators import IncomeValidator
@@ -14,15 +17,17 @@ from ..core import mcp, run, api
 @mcp.tool()
 async def get_user_income() -> dict:
     """
-    Fetch the current user's income settings.
-    Returns: netIncome, usableIncome, safeSpending, currency, calculationNote,
-             autoInvestSurplus, lastCalculatedAt.
-    Income must be set before creating savings projects.
+    Read the LEGACY declared-income record, if the account still has one.
+
+    Do NOT rely on this for planning and never ask the user to fill it in — it is
+    deprecated. The authoritative income and surplus figures live in
+    get_financial_snapshot().derived (monthly_income_basis, investable_surplus),
+    computed from real transactions. Returns netIncome, usableIncome,
+    safeSpending, currency, calculationNote, autoInvestSurplus, lastCalculatedAt.
     """
     return await run(lambda: api().get_user_income())
 
 
-@mcp.tool()
 async def create_user_income(
     net_income: int,
     usable_income: int,
@@ -31,8 +36,7 @@ async def create_user_income(
     auto_invest_surplus: bool = None,
 ) -> dict:
     """
-    Create the user's income record for the first time.
-    Call this when the user has never set income before.
+    Create the user's income record (CLI-only, not an MCP tool).
     net_income: total monthly income (integer, >= 0).
     usable_income: daily spendable portion (<= net_income).
     currency: e.g. VND (default), USD.
@@ -52,7 +56,6 @@ async def create_user_income(
     ))
 
 
-@mcp.tool()
 async def update_user_income(
     net_income: int = None,
     usable_income: int = None,
@@ -61,8 +64,7 @@ async def update_user_income(
     auto_invest_surplus: bool = None,
 ) -> dict:
     """
-    Update the user's existing income record. All fields are optional.
-    Use when the user's salary or spending budget changes.
+    Update the user's existing income record (CLI-only, not an MCP tool).
     net_income: new total monthly income.
     usable_income: new spendable portion (must be <= net_income if both provided).
     """
@@ -78,7 +80,6 @@ async def update_user_income(
     ))
 
 
-@mcp.tool()
 async def delete_user_income() -> dict:
-    """Delete the user's income record."""
+    """Delete the user's income record (CLI-only, not an MCP tool)."""
     return await run(lambda: api().delete_user_income())

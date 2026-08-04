@@ -6,6 +6,7 @@ Budget is PER-CATEGORY PER-MONTH (not a single allocation blob). One budget per
 amountLimit, month, year, spent, remaining, progressPercent, alertLevel.
 """
 
+from cli_anything_smartmoney.aggregator import monthly_income_estimate
 from cli_anything_smartmoney.validators import BudgetValidator, VALID_CATEGORIES
 
 from ..core import mcp, run, api
@@ -72,7 +73,9 @@ async def create_bulk_budgets(
     Create budgets for multiple spending categories at once (bulk endpoint).
     Provide only the categories you want to budget; unset categories are skipped.
     month: 1-12. year: e.g. 2026.
-    Tip: call get_user_income first to check usable_income before allocating.
+    Tip: check get_financial_snapshot().derived.monthly_income_basis (computed
+    from real transactions) before allocating — never ask the user to type an
+    income figure.
     """
     mapping = {
         "FOOD": food, "TRANSPORTATION": transportation, "ENTERTAINMENT": entertainment,
@@ -89,12 +92,12 @@ async def create_bulk_budgets(
         return {"success": False, "error": err}
 
     # Non-blocking warning: skip on any error, don't fail the whole call.
+    # Income basis = real INCOME transactions, not a declared usableIncome.
     warning = None
     try:
-        income_data = api().get_user_income()
-        if income_data.get("success"):
-            usable = income_data.get("data", {}).get("usableIncome")
-            warning = BudgetValidator.over_allocation_warning(budgets, usable)
+        warning = BudgetValidator.over_allocation_warning(
+            budgets, monthly_income_estimate(api())
+        )
     except Exception:
         pass
 

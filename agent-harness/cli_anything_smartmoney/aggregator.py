@@ -66,11 +66,17 @@ def build_snapshot(api: SmartMoneyAPI, months_back: int = 6,
     project_required = sum(p["required_monthly"] for p in project_facts)
     recurring_total = _recurring_monthly(transactions)
 
-    usable = _num((income or {}).get("usable_income") or (income or {}).get("usableIncome"))
     expense_avg = _avg([m["expense"] for m in monthly.values()]) if monthly else 0
     income_series = [m["income"] for m in monthly.values() if m["income"] > 0]
 
-    surplus = max(0, usable - committed_budgets - project_required - recurring_total)
+    income_basis, income_source = _income_basis(income, income_series)
+
+    # Hai góc nhìn thặng dư; lấy số nhỏ hơn cho an toàn.
+    #   vs_plan   = thu − ngân sách đã cam kết − góp dự án − chi cố định lặp lại
+    #   vs_actual = thu − chi thực tế trung bình − góp dự án
+    surplus_vs_plan = income_basis - committed_budgets - project_required - recurring_total
+    surplus_vs_actual = income_basis - expense_avg - project_required
+    surplus = max(0, round(min(surplus_vs_plan, surplus_vs_actual)))
 
     snapshot = {
         "generated_at": date.today().isoformat(),
@@ -82,11 +88,16 @@ def build_snapshot(api: SmartMoneyAPI, months_back: int = 6,
         "analytics_by_month": analytics_by_month,
         "projects_active": project_facts,
         "derived": {
-            "usable_income": usable,
+            "monthly_income_basis": round(income_basis),
+            "income_source": income_source,          # transactions | declared_fallback | none
+            "avg_monthly_income": round(_avg(income_series)),
             "committed_budgets_this_month": committed_budgets,
             "projects_required_monthly": project_required,
             "recurring_monthly_estimate": recurring_total,
             "investable_surplus": surplus,
+            "surplus_vs_plan": round(surplus_vs_plan),
+            "surplus_vs_actual": round(surplus_vs_actual),
+            "surplus_confidence": _surplus_confidence(income_source, income_series),
             "avg_monthly_expense": round(expense_avg),
             "income_cv": _cv(income_series),          # hệ số biến thiên thu nhập
             "months_expense_gt_income": sum(
@@ -103,6 +114,47 @@ def build_snapshot(api: SmartMoneyAPI, months_back: int = 6,
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
+
+def monthly_income_estimate(api: SmartMoneyAPI, months_back: int = 3) -> float:
+    """
+    Ước lượng thu nhập/tháng CHỈ từ giao dịch — dùng cho các kiểm tra nhẹ
+    (vd cảnh báo phân bổ ngân sách vượt thu) mà không cần dựng full snapshot.
+    Trả 0 nếu không có giao dịch thu nhập nào.
+    """
+    months = _months_back(max(1, months_back))
+    series = _monthly_series(_fetch_transactions(api), months)
+    return _avg([m["income"] for m in series.values() if m["income"] > 0])
+
+
+def _income_basis(income_record, income_series) -> tuple[float, str]:
+    """
+    Nền thu nhập hàng tháng dùng cho mọi phép tính thặng dư.
+
+    Nguồn ưu tiên là GIAO DỊCH THẬT (transaction type=INCOME) — user không còn
+    khai báo netIncome/usableIncome nữa, nên không được coi trường khai báo là
+    nguồn chính. Chỉ fallback sang bản ghi user-income cũ khi hoàn toàn không có
+    giao dịch thu nhập nào trong cửa sổ.
+    """
+    avg_from_tx = _avg(income_series)
+    if avg_from_tx > 0:
+        return avg_from_tx, "transactions"
+
+    record = income_record if isinstance(income_record, dict) else {}
+    declared = _num(record.get("usable_income") or record.get("usableIncome")
+                    or record.get("net_income") or record.get("netIncome"))
+    if declared > 0:
+        return declared, "declared_fallback"
+    return 0.0, "none"
+
+
+def _surplus_confidence(income_source: str, income_series) -> str:
+    """HIGH/MEDIUM/LOW — bao nhiêu tháng có giao dịch thu nhập để tin con số."""
+    if income_source == "none":
+        return "NONE"          # chưa đủ dữ liệu: đừng kết luận "không thể đầu tư"
+    if income_source == "declared_fallback":
+        return "LOW"
+    return "HIGH" if len(income_series) >= 3 else "MEDIUM"
+
 
 def _safe_result(future):
     try:
